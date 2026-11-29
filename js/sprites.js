@@ -154,6 +154,7 @@
     const S = Math.max(24, R * 2.7);
     if (R >= 14 && G.Ship3D && G.Ship3D.drawStation && G.Ship3D.drawStation(c, x, y, {
       size: S, door: door || 0, t: t || 0, faction: Art.stOwner || 'aurel', scale: Art.stSize || 2,
+      style: Art.stStyle || 'frontier',
       camPitch: Art.camPitch, camYaw: Art.camYaw, lightAng: Art.lightAng || -0.7,
     })) return;
     const im = IMG.station; if (!im) return old.station(c, x, y, R, door, t);
@@ -165,7 +166,8 @@
   Art.drawGate = (c, x, y, R, t) => {
     const S = Math.max(24, R * 2.5);
     if (R >= 14 && G.Ship3D && G.Ship3D.drawGate && G.Ship3D.drawGate(c, x, y, {
-      size: S, t: t || 0, camPitch: Art.camPitch, camYaw: Art.camYaw, lightAng: Art.lightAng || -0.7,
+      size: S, t: t || 0, style: Art.stStyle || 'frontier',
+      camPitch: Art.camPitch, camYaw: Art.camYaw, lightAng: Art.lightAng || -0.7,
     })) return;
     const im = IMG.gate; if (!im) return old.gate(c, x, y, R, t);
     const D = R * 2.3; c.save(); c.translate(x, y); c.rotate((t || 0) * 0.05); c.drawImage(im, -D / 2, -D / 2, D, D); c.restore();
@@ -174,13 +176,45 @@
   const BG = ['galaxy', 'rednebula', 'bluenebula', 'milkyway']; const BGI = Art.BGI = {};
   if (typeof Image !== 'undefined') BG.forEach(n => { const im = new Image(); im.onload = () => { BGI[n] = im; }; im.src = `img/space/sbg-${n}.webp`; });
   Art.spaceBgReady = () => BG.every(n => BGI[n]);
-  Art.spaceBgName = (sys) => BG[Math.abs(typeof G.hash === 'function' ? G.hash('bg' + sys) : Number(sys) || 0) % BG.length];
+  Art.spaceBgName = (sys) => {
+    const sec = G.sectorOf && G.sectorOf(sys);
+    if (sec && sec.bg && BGI[sec.bg]) return sec.bg;
+    return BG[Math.abs(typeof G.hash === 'function' ? G.hash('bg' + sys) : Number(sys) || 0) % BG.length];
+  };
   // ox, oy: 패럴랙스(화면 px). 배경은 화면보다 25% 크게 그려 두고 그 안에서만 살짝 움직여요.
   Art.drawSpaceBg = (c, W, H, sys, ox, oy, alpha) => {
     const im = BGI[Art.spaceBgName(sys)]; if (!im) return false;
     const S = Math.max(W, H) * 1.25; const mx = (S - W) / 2, my = (S - H) / 2;
     const x = -mx + Math.max(-mx, Math.min(mx, ox)), y = -my + Math.max(-my, Math.min(my, oy));
-    c.save(); c.globalAlpha = alpha == null ? 1 : alpha; c.drawImage(im, x, y, S, S); c.restore(); return true;
+    c.save(); c.globalAlpha = alpha == null ? 1 : alpha; c.drawImage(im, x, y, S, S);
+    const sec = G.sectorOf && G.sectorOf(sys);
+    if (sec && sec.pal && sec.pal.nebula) {
+      const n = sec.pal.nebula;
+      c.globalAlpha = (alpha == null ? 1 : alpha) * (sec.pal.nebulaA || 0.28);
+      c.fillStyle = `rgb(${Math.round(n[0]*255)},${Math.round(n[1]*255)},${Math.round(n[2]*255)})`;
+      c.globalCompositeOperation = 'overlay';
+      c.fillRect(0, 0, W, H);
+      c.globalCompositeOperation = 'source-over';
+    }
+    c.restore();
+    return true;
+  };
+  Art.drawSectorMotes = (c, W, H, sys, t, reduced) => {
+    const sec = G.sectorOf && G.sectorOf(sys); if (!sec || !sec.mote || sec.mote === 'dust') return;
+    if (reduced) return;
+    const r = (G.srand && G.hash) ? G.srand(G.hash('mote' + sys)) : Math.random;
+    const n = sec.mote === 'spore' ? 36 : sec.mote === 'gold' ? 28 : 22;
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < n; i++) {
+      const seed = r();
+      const px = (seed * 1.7 % 1) * W;
+      const py = ((r() + (sec.mote === 'spore' ? t * 0.012 : t * 0.006) * (i % 3 + 1)) % 1) * H;
+      const rad = sec.mote === 'smog' ? 8 + (i % 5) * 5 : 1.2 + (i % 4) * 0.7;
+      c.globalAlpha = sec.mote === 'smog' ? 0.04 : 0.14;
+      c.fillStyle = sec.pal.mote;
+      c.beginPath(); c.arc(px, py, rad, 0, 7); c.fill();
+    }
+    c.restore();
   };
   // 밝은 별: 작은 빛 + 십자 빛갈래(회절 스파이크)
   Art.drawSpikeStar = (c, x, y, r, col, a) => {

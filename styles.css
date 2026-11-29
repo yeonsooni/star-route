@@ -658,3 +658,9 @@ body.dockcine #main > .row{opacity:0;pointer-events:none;transition:none}
   #mobtools{position:absolute;right:calc(min(330px,44vw) + 12px);bottom:178px;display:flex;flex-direction:column;gap:6px;z-index:3}
   #mobtools button{width:52px;height:36px;min-height:36px;padding:0;border-radius:8px;font-size:12px;background:rgba(12,11,14,.55)}
 }
+
+/* v18: 구역 악센트(은은하게) · 탐사 일지 */
+.emblist{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+.embcard{display:flex;gap:10px;align-items:center;padding:6px 0}
+.embcard .emb{flex:none;width:64px;height:64px;background:#100e0c;border:1px solid var(--line)}
+.embcard .emb svg{display:block}

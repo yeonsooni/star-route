@@ -51,6 +51,7 @@
   G.enterSpace = (s, sysId, celId) => {
     const sp = { s, sys: sysId, cel: null, ents: [], pl: null, t: 0, targets: [], locking: {}, active: null, mods: [], warp: null, cmd: { type: 'stop' }, fx: [], ap: false, events: [] };
     G.ensureSites(s, sysId); s.visited[sysId] = true;
+    if (G.revealSystem) G.revealSystem(s, sysId);
     G.buildPlayer(sp);
     G.arrive(sp, celId);
     return sp;
@@ -93,6 +94,7 @@
     const pl = sp.pl; pl.vx = pl.vy = 0;
     const info = G.celInfo(sp, celId) || { kind: 'space', name: '빈 우주' };
     s.visited = s.visited || {}; const firstVisit = !s.visited[key]; s.visited[key] = 1; s.visited['sys|' + sp.sys] = 1;
+    if (G.markKnownCel) G.markKnownCel(s, sp.sys, celId);
     if (info.kind === 'planet' && firstVisit && s.tut && s.tut.done) sp.events.push({ type: 'event', ev: G.pickEvent(s, key), where: info.name });
     const sec = G.systems[sp.sys].sec; const cls = G.secClass(sec);
     const pir = G.regions[G.systems[sp.sys].region].pirate;
@@ -106,6 +108,7 @@
       if (info.kind === 'station') ents.push(ent({ kind: 'station', name: info.name, ref: info.ref, r: 1500, fixed: true }));
       if (info.kind === 'planet') ents.push(ent({ kind: 'planet', name: info.name, ptype: info.ptype, x: 26000, y: -14000, r: 9000, fixed: true }));
       if (info.kind === 'gate') ents.push(ent({ kind: 'gate', name: info.name, ref: info.ref, r: 600, fixed: true }));
+      if (info.kind === 'landmark') ents.push(ent({ kind: 'landmark', name: info.name, ref: info.ref, r: 400, fixed: true }));
       if (info.kind === 'belt') {
         const n = 10 + Math.floor(G.rand() * 6);
         for (let i = 0; i < n; i++) {
@@ -193,7 +196,7 @@
     const here = G.celInfo(sp, sp.cel); const hp = here ? here.pos : { x: 0, y: 0 };
     const au = hyp(dest.pos.x - hp.x, dest.pos.y - hp.y);
     const dir = Math.atan2(dest.pos.y - hp.y, dest.pos.x - hp.x);
-    sp.warp = { phase: 'align', t: 0, align: sp.pl.st.align, dur: Math.min(8, 2 + au * 0.25), dest: celId, dir, name: dest.name };
+    sp.warp = { phase: 'align', t: 0, align: sp.pl.st.align, dur: Math.min(8, 2 + au * 0.25), dest: celId, dir, name: (G.celTitle ? G.celTitle(sp.s, sp.sys, dest) : dest.name) };
     sp.mods.forEach(m => { if (G.modules[m.id].act.kind !== 'prop') { m.on = false; } });
     return { ok: true };
   };
@@ -203,7 +206,10 @@
     if (sp.warp) return { ok: false, msg: '워프 중입니다.' };
     const from = sp.sys, to = g.ref;
     G.saveHp(sp);
+    const allow = G.canJumpTo ? G.canJumpTo(sp.s, from, to) : { ok: true };
+    if (!allow.ok) return allow;
     sp.sys = to; G.gridCache = {}; G.ensureSites(sp.s, to); sp.s.visited[to] = true;
+    if (G.revealSystem) G.revealSystem(sp.s, to);
     G.arrive(sp, 'gt:' + from);
     const S = G.systems[to]; const cls = G.secClass(S.sec);
     G.say(sp, `${S.name} 성계로 점프했습니다. (보안 ${G.secText(S.sec)} · ${G.regions[S.region].name})`, cls === 'high' ? 'info' : 'warn');
@@ -599,6 +605,10 @@
       g.est = { x: g.pos.x + Math.cos(a) * err * G.rand(), y: g.pos.y + Math.sin(a) * err * G.rand(), err };
       g.str = Math.max(g.str || 0, str); if (str >= 1) g.str = 1;
       res.push({ id: g.id, str });
+    });
+    if (G.markKnownCel) G.celestials(sysId).forEach(cel => {
+      const d = hyp(cel.pos.x - c.x, cel.pos.y - c.y);
+      if (d <= radius) G.markKnownCel(s, sysId, cel.id);
     });
     return res;
   };

@@ -28,7 +28,8 @@
   function renderTop() {
     if (!S) { $('#top').innerHTML = '<div class="elbow"><span class="logo">성간 개척 일지</span></div><span class="grow"></span><span class="cap"></span>'; return; }
     const sys = G.systems[S.loc.sys];
-    const where = S.loc.docked ? G.stations[S.loc.station].name : (SP && SP.warp && SP.warp.phase === 'warp' ? '워프 항행 중' : (SP && G.celInfo(SP, SP.cel) || { name: '우주' }).name);
+    const celHere = SP && G.celInfo(SP, SP.cel);
+    const where = S.loc.docked ? G.stations[S.loc.station].name : (SP && SP.warp && SP.warp.phase === 'warp' ? '워프 항행 중' : (celHere ? (G.celTitle ? G.celTitle(S, SP.sys, celHere) : celHere.name) : '우주'));
     const sh = G.activeShip(S); const tp = G.trainProgress(S);
     const hpP = (() => { if (!sh) return 0; if (SP) { const p = SP.pl; return Math.round((p.hp.s + p.hp.a + p.hp.h) / (p.st.shield + p.st.armor + p.st.hull) * 100); } const x = G.shipStats(S, sh); const hp = sh.hp || { s: x.shield, a: x.armor, h: x.hull }; return Math.round((hp.s + hp.a + hp.h) / (x.shield + x.armor + x.hull) * 100); })();
     const cargo = sh ? `${G.fmt(G.cargoUsed(sh))}/${G.fmt(G.shipStats(S, sh).cargo)}` : '-';
@@ -44,7 +45,7 @@
   }
 
   // ---- 정박 화면 ----
-  const PAGES = [['station', '기지'], ['market', '교역소'], ['hangar', '함선 정비고'], ['fitting', '장착'], ['industry', '산업'], ['agents', '임무 본부'], ['skills', '스킬'], ['map', '항성도'], ['log', '항해일지'], ['settings', '설정']];
+  const PAGES = [['station', '기지'], ['market', '교역소'], ['hangar', '함선 정비고'], ['fitting', '장착'], ['industry', '산업'], ['agents', '임무 본부'], ['skills', '스킬'], ['map', '항성도'], ['log', '항해일지'], ['journal', '탐사 일지'], ['settings', '설정']];
   // 메뉴 라인 아이콘 (도면/HUD 느낌, 1.5px, 외부 라이브러리 없음)
   const ICO_PATH = {
     station: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/><path d="M12 4.5v3.5M12 16v3.5M4.5 12h3.5M16 12h3.5M7 7l2.2 2.2M14.8 14.8L17 17M17 7l-2.2 2.2M7 17l2.2-2.2"/>',
@@ -56,6 +57,7 @@
     skills: '<circle cx="7" cy="16" r="2"/><circle cx="12" cy="7" r="2"/><circle cx="18" cy="15" r="2"/><path d="M8.6 14.2L10.6 8.8M13.7 8.4L16.5 13.4"/>',
     map: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 4v3M12 17v3M4 12h3M17 12h3"/><path d="M12 10.5l1.2 3h-2.4z"/>',
     log: '<rect x="5" y="3.5" width="14" height="17"/><path d="M8 8h8M8 11.5h8M8 15h5"/>',
+    journal: '<circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/><circle cx="12" cy="12" r="1.5"/>',
     settings: '<path d="M5 8h14M5 16h14"/><rect x="8" y="6" width="4" height="4"/><rect x="14" y="14" width="4" height="4"/>',
     undock: '<path d="M4 16l5-2 2-5 3 3 5-1-3 5-1 5-3-3-5 2 2-4z"/><path d="M15 5h5v5M20 5l-5 5"/>',
     status: '<path d="M4 16l4-4 3 2 5-7"/><circle cx="16" cy="7" r="1.4"/><path d="M4 19h16"/>',
@@ -65,14 +67,14 @@
   };
   const ico = (k) => `<svg class="ico" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter">${ICO_PATH[k] || ''}</g></svg>`;
 
-  const PCODE = { station: '10-31', market: '22-07', hangar: '23-64', fitting: '31-88', industry: '44-12', agents: '51-40', skills: '62-19', map: '70-05', log: '81-33', settings: '99-02' };
+  const PCODE = { station: '10-31', market: '22-07', hangar: '23-64', fitting: '31-88', industry: '44-12', agents: '51-40', skills: '62-19', map: '70-05', log: '81-33', journal: '82-14', settings: '99-02' };
   function renderSide() {
     if (!G.isUnlocked(S, UI.page)) UI.page = 'station';
     const open = PAGES.filter(([k]) => G.isUnlocked(S, k)); const locked = PAGES.length - open.length;
     $('#side').innerHTML = open.map(([k, n]) => `<button class="${UI.page === k ? 'on' : ''} ${UI.newF && UI.newF[k] ? 'newf' : ''}" data-a="page" data-p="${k}"><span class="code">${PCODE[k]}</span><span class="ilab">${ico(k)}<span class="ilabel">${n}${UI.newF && UI.newF[k] ? ' <span class="nbadge">새로</span>' : ''}</span></span></button>`).join('') + (locked ? `<div class="lockn">잠긴 메뉴 ${locked}개 · 곧 열려요</div>` : '') + `<div class="fill"></div><button class="undock big" data-a="undock">${ico('undock')}<span class="ilabel">출항</span></button>`;
   }
   function renderMain() {
-    const f = { station: pStation, market: pMarket, hangar: pHangar, fitting: pFitting, industry: pIndustry, agents: pAgents, skills: pSkills, map: pMap, log: pLog, settings: pSettings }[UI.page];
+    const f = { station: pStation, market: pMarket, hangar: pHangar, fitting: pFitting, industry: pIndustry, agents: pAgents, skills: pSkills, map: pMap, log: pLog, journal: pJournal, settings: pSettings }[UI.page];
     const keep = $('#main').scrollTop; const focus = document.activeElement && document.activeElement.id;
     $('#main').innerHTML = f();
     $('#main').scrollTop = keep;
@@ -88,10 +90,24 @@
   function setBgArt(page) {
     const box = document.getElementById('bgart'); if (!box || page === bgCur) return; bgCur = page;
     const ls = box.querySelectorAll('.l'); const on = box.querySelector('.l.on'); const next = on === ls[0] ? ls[1] : ls[0];
-    next.className = 'l bg-' + page; void next.offsetWidth; next.classList.add('on'); if (on) on.classList.remove('on');
+    next.className = 'l bg-' + (page === 'journal' ? 'log' : page); void next.offsetWidth; next.classList.add('on'); if (on) on.classList.remove('on');
     box.dataset.page = page;
   }
-  function refresh() { renderTop(); if (S.loc.docked) { renderSide(); renderMain(); } }
+  function applySectorTheme() {
+    if (!S || !S.loc) return;
+    const app = document.getElementById('app') || document.body;
+    const sec = G.sectorOf ? G.sectorOf(S.loc.sys) : null;
+    ['frontier', 'herion', 'bargen', 'nirel'].forEach(id => app.classList.remove('sec-' + id));
+    if (!sec) return;
+    app.classList.add('sec-' + sec.id);
+    if (sec.pal) {
+      if (sec.pal.accent) app.style.setProperty('--o', sec.pal.accent);
+      if (sec.pal.sky) app.style.setProperty('--sky', sec.pal.sky);
+      if (sec.pal.ochre) app.style.setProperty('--ochre', sec.pal.ochre);
+    }
+    if (G.Art) G.Art.stStyle = sec.style;
+  }
+  function refresh() { applySectorTheme(); renderTop(); if (S.loc.docked) { renderSide(); renderMain(); } }
 
   function hpBlock(s, sh) {
     const st = G.shipStats(s, sh); const hp = sh && sh.hp ? sh.hp : { s: st.shield, a: st.armor, h: st.hull };
@@ -402,9 +418,19 @@
   function mapPanel(inSpace) {
     const sel = UI.mapSel ? G.systems[UI.mapSel] : null; const cur = S.loc.sys;
     let info = '<div class="sub small">성계를 눌러 정보를 보세요.</div>';
-    if (sel) {
+    const known = !G.sysExplored || G.sysExplored(S, sel && sel.id);
+    const visible = !sel || !G.sysVisible || G.sysVisible(S, sel.id);
+    if (sel && visible && !known) {
+      const r = G.route(cur, sel.id);
+      info = `<h3>미지 영역</h3><div class="kv">
+        <span>상태</span><span>아직 점프해 보지 않은 성계입니다.</span>
+        <span>거리</span><span>최단 ${r.length - 1}점프</span></div>
+        <div class="row" style="margin-top:12px"><button class="pri" data-a="setDest" data-safe="0">목적지(최단)</button><button data-a="setDest" data-safe="1">목적지(안전)</button></div>`;
+    } else if (sel && visible) {
       const r = G.route(cur, sel.id); const rs = G.route(cur, sel.id, true); const cls = G.secClass(sel.sec);
+      const sec = G.sectorOf ? G.sectorOf(sel.id) : null;
       info = `<h3>${secBadge(sel.sec)} ${sel.name}</h3><div class="kv">
+        <span>구역</span><span>${sec ? sec.name : G.regions[sel.region].name}</span>
         <span>지역</span><span>${G.regions[sel.region].name}</span><span>세력</span><span>${facName(G.regions[sel.region].faction)}</span>
         <span>보안</span><span>${{ high: '고보안 — 비교적 안전', low: '저보안 — 해적 다수, 관문 매복', null: '무법 — 매우 위험, 최고급 광석·전리품' }[cls]}</span>
         <span>광석</span><span>${Object.keys(G.ores).filter(o => G.ores[o].sec.includes(cls)).map(o => G.items[o].name).join(', ')}</span>
@@ -413,8 +439,9 @@
         <span>방문</span><span>${S.visited[sel.id] ? '예' : '아니요'}</span></div>
         <div class="row" style="margin-top:12px"><button class="pri" data-a="setDest" data-safe="0">목적지(최단)</button><button data-a="setDest" data-safe="1">목적지(안전)</button></div>
         ${sel.stations.length ? `<div class="row" style="margin-top:6px">${sel.stations.map(x => `<button class="sm" data-a="setDestSt" data-id="${x}">${G.stations[x].name} 도킹</button>`).join('')}</div>` : ''}`;
-    }
-    const d = S.dest ? `<div class="card small">목적지: <b>${G.systems[S.dest.sys].name}${S.dest.station ? ' · ' + G.stations[S.dest.station].name : ''}</b> (${(G.route(cur, S.dest.sys, S.dest.safe) || []).length - 1}점프) <button class="sm" data-a="clearDest">해제</button>${inSpace ? ' <button class="sm pri" data-a="ap">자동 항행 시작</button>' : '<div class="dim" style="margin-top:4px">출항 후 하단의 [자동 항행]을 누르면 관문을 따라 이동합니다.</div>'}</div>` : '';
+    } else if (sel) info = '<div class="sub small">아직 그 성계로 가는 길을 모릅니다.</div>';
+    const dName = S.dest ? (G.sysLabel ? G.sysLabel(S, S.dest.sys) : G.systems[S.dest.sys].name) : '';
+    const d = S.dest ? `<div class="card small">목적지: <b>${dName}${S.dest.station ? ' · ' + G.stations[S.dest.station].name : ''}</b> (${(G.route(cur, S.dest.sys, S.dest.safe) || []).length - 1}점프) <button class="sm" data-a="clearDest">해제</button>${inSpace ? ' <button class="sm pri" data-a="ap">자동 항행 시작</button>' : '<div class="dim" style="margin-top:4px">출항 후 하단의 [자동 항행]을 누르면 관문을 따라 이동합니다.</div>'}</div>` : '';
     return `<div class="mapwrap"><canvas id="mapcv" width="1150" height="700" data-a="mapClick"></canvas><div>${d}<div class="card">${info}</div>
       <div class="card small sub">보안 색: <span style="color:#3fa9ff">■</span> 1.0 · <span style="color:#5ee07a">■</span> 고보안 · <span style="color:#e3b23c">■</span> 저보안 · <span style="color:#f04452">■</span> 무법 · 가운데 네모 = 기지</div></div></div>`;
   }
@@ -424,27 +451,53 @@
     const F = (px, w = '') => `${w} ${Math.round(px * K)}px sans-serif`;
     const sx = (x) => 30 + x * (W - 60) / 1120, sy = (y) => 20 + y * (H - 40) / 660;
     c.fillStyle = '#060910'; c.fillRect(0, 0, W, H);
-    const reg = {}; Object.values(G.systems).forEach(s => { const r = reg[s.region] = reg[s.region] || { x: 0, y: 0, n: 0 }; r.x += s.x; r.y += s.y; r.n++; });
+    const vis = (id) => !G.sysVisible || G.sysVisible(S, id);
+    const known = (id) => !G.sysExplored || G.sysExplored(S, id);
+    const seen = Object.values(G.systems).filter(s => vis(s.id));
+    const secL = {}; seen.filter(s => known(s.id)).forEach(s => { const sid = s.sector || 'frontier'; const r = secL[sid] = secL[sid] || { x: 0, y: 0, n: 0 }; r.x += s.x; r.y += s.y; r.n++; });
     c.font = F(15, '600'); c.textAlign = 'center';
-    Object.entries(reg).forEach(([k, r]) => { c.fillStyle = '#ffffff1c'; c.fillText(G.regions[k].name, sx(r.x / r.n), sy(r.y / r.n) - 45 * K); });
+    Object.entries(secL).forEach(([k, r]) => { c.fillStyle = '#ffffff1c'; c.fillText((G.sectors && G.sectors[k] && G.sectors[k].name) || '', sx(r.x / r.n), sy(r.y / r.n) - 45 * K); });
     const route = S.dest ? (G.route(S.loc.sys, S.dest.sys, S.dest.safe) || []) : [];
     const onRoute = (a, b) => { for (let i = 0; i < route.length - 1; i++) if ((route[i] === a && route[i + 1] === b) || (route[i] === b && route[i + 1] === a)) return true; return false; };
-    Object.values(G.systems).forEach(s => s.links.forEach(l => { if (l < s.id) return; const t = G.systems[l]; c.strokeStyle = onRoute(s.id, l) ? '#ffd166' : (s.region !== t.region ? '#3a2f55' : '#22304a'); c.lineWidth = (onRoute(s.id, l) ? 3 : 1.5) * K; c.beginPath(); c.moveTo(sx(s.x), sy(s.y)); c.lineTo(sx(t.x), sy(t.y)); c.stroke(); }));
-    Object.values(G.systems).forEach(s => {
-      const x = sx(s.x), y = sy(s.y);
+    Object.values(G.systems).forEach(s => s.links.forEach(l => {
+      if (l < s.id) return; if (!vis(s.id) && !vis(l)) return;
+      if (!vis(s.id) || !vis(l)) return;
+      const t = G.systems[l]; c.strokeStyle = onRoute(s.id, l) ? '#ffd166' : (s.region !== t.region ? '#3a2f55' : '#22304a');
+      c.lineWidth = (onRoute(s.id, l) ? 3 : 1.5) * K; c.beginPath(); c.moveTo(sx(s.x), sy(s.y)); c.lineTo(sx(t.x), sy(t.y)); c.stroke();
+    }));
+    seen.forEach(s => {
+      const x = sx(s.x), y = sy(s.y), kn = known(s.id);
       if (s.id === S.loc.sys) { c.strokeStyle = '#fff'; c.lineWidth = 2 * K; c.beginPath(); c.arc(x, y, 13 * K, 0, 7); c.stroke(); }
       if (s.id === UI.mapSel) { c.strokeStyle = '#4cc2ff'; c.lineWidth = 2 * K; c.beginPath(); c.arc(x, y, 18 * K, 0, 7); c.stroke(); }
-      c.fillStyle = G.secColor(s.sec); c.beginPath(); c.arc(x, y, (s.stations.length ? 7 : 5) * K, 0, 7); c.fill();
-      if (s.stations.length) { c.fillStyle = '#060910'; c.fillRect(x - 2 * K, y - 2 * K, 4 * K, 4 * K); }
-      c.font = F(12); c.textAlign = 'center'; c.fillStyle = S.visited[s.id] ? '#d8e1ef' : '#7d8aa3'; c.fillText(s.name, x, y + 24 * K);
-      c.font = F(10); c.fillStyle = G.secColor(s.sec); c.fillText(G.secText(s.sec), x, y - 12 * K);
+      c.fillStyle = kn ? G.secColor(s.sec) : '#3a4250'; c.beginPath(); c.arc(x, y, ((kn && s.stations.length) ? 7 : 5) * K, 0, 7); c.fill();
+      if (kn && s.stations.length) { c.fillStyle = '#060910'; c.fillRect(x - 2 * K, y - 2 * K, 4 * K, 4 * K); }
+      c.font = F(12); c.textAlign = 'center'; c.fillStyle = kn ? (S.visited[s.id] ? '#d8e1ef' : '#7d8aa3') : '#6a7382';
+      c.fillText(kn ? s.name : '미지 영역', x, y + 24 * K);
+      if (kn) { c.font = F(10); c.fillStyle = G.secColor(s.sec); c.fillText(G.secText(s.sec), x, y - 12 * K); }
     });
-    cv._hit = (mx, my) => { let best = null, bd = 900 * K * K; Object.values(G.systems).forEach(s => { const d = (sx(s.x) - mx) ** 2 + (sy(s.y) - my) ** 2; if (d < bd) { bd = d; best = s.id; } }); return best; };
+    cv._hit = (mx, my) => { let best = null, bd = 900 * K * K; seen.forEach(s => { const d = (sx(s.x) - mx) ** 2 + (sy(s.y) - my) ** 2; if (d < bd) { bd = d; best = s.id; } }); return best; };
   }
 
   function pLog() {
     const k = { good: 'good', warn: 'warn', bad: 'bad', news: 'news', info: '' };
     return `<h2>함장 항해일지</h2><div class="card small" data-code="LOG" style="line-height:1.75;font-size:13px">${S.log.slice().reverse().map(l => `<div class="${k[l.kind] || ''}"><span style="color:var(--o)">항해일 ${G.logDate(l.t)}</span> <span class="dim">${new Date(l.t).toLocaleTimeString('ko-KR')}</span> — ${esc(l.text)}</div>`).join('')}</div>`;
+  }
+  function pJournal() {
+    const J = G.journal ? G.journal(S) : { systems: [], landmarks: [], pirates: [] };
+    const sysN = Object.keys(G.systems).length;
+    const secH = {};
+    J.systems.forEach(x => { (secH[x.sector.id] = secH[x.sector.id] || { sec: x.sector, n: 0 }).n++; });
+    const systems = J.systems.map(x => `<tr><td><b>${esc(x.name)}</b><div class="small sub">${esc(x.sector.name)} · ${esc(x.region.name)}</div></td><td class="r">${secBadge(x.sec)}</td></tr>`).join('') || '<tr><td class="sub">아직 기록된 성계가 없습니다.</td></tr>';
+    const lms = J.landmarks.map(x => `<div class="card" style="margin-bottom:8px"><div class="between"><b>${esc(x.lm.name)}</b><span class="small sub">${esc(x.sysName)}</span></div><div class="small" style="margin-top:4px;color:var(--peach)">${esc(x.lm.blurb)}</div></div>`).join('') || '<div class="sub small">고유 표지나 유적을 발견하면 여기에 모입니다.</div>';
+    const em = J.pirates.map(f => `<div class="embcard" data-code="EMB"><div class="emb">${G.emblemSvg(f.id, 80)}</div><div><b>${esc(f.name)}</b><div class="small sub">지역 해적</div></div></div>`).join('') || '<div class="sub small">해적과 마주치거나 그 구역에 들어가면 문장이 기록됩니다.</div>';
+    return `<h2>탐사 일지</h2>
+      <div class="card small" style="margin-bottom:12px">발견한 성계 ${J.systems.length} / ${sysN} · 표지 ${J.landmarks.length} · 해적 문장 ${J.pirates.length}
+        <div class="small sub" style="margin-top:4px">${Object.values(secH).map(x => `${esc(x.sec.name)} ${x.n}성계`).join(' · ') || '개척 변경에서 시작합니다.'}</div></div>
+      <div class="grid2">
+        <div><div class="card"><h3>발견한 성계</h3><table>${systems}</table></div>
+          <div class="card" style="margin-top:10px"><h3>해적 문장</h3><div class="emblist">${em}</div></div></div>
+        <div><div class="card"><h3>표지 · 유적</h3>${lms}</div></div>
+      </div>`;
   }
   // v7: 기기 간 저장 옮기기 — 저장 내용을 글자 코드로 바꿔요 (서버 없음, 복사·붙여넣기만)
   function saveCode() { const j = G.serialize(S); const b = new TextEncoder().encode(j); let bin = ''; for (let i = 0; i < b.length; i += 8192) bin += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return 'SGL1:' + btoa(bin); }
@@ -509,8 +562,10 @@
     const k = { good: 'good', warn: 'warn', bad: 'bad', news: 'news' };
     $('#slog').innerHTML = S.log.slice(-8).map(l => `<div class="${k[l.kind] || ''}">${esc(l.text)}</div>`).join('');
   }
-  const kindName = { npc: '적성 함선', roid: '소행성', wreck: '잔해', can: '컨테이너', station: '기지', gate: '관문', beacon: '신호기', planet: '행성' };
-  const celKind = { station: '기지', gate: '관문', belt: '소행성대', anom: '전투 이상현상', data: '데이터 사이트', relic: '유물 사이트', combat: '숨겨진 해적 기지', mission: '임무 지역' };
+  const kindName = { npc: '적성 함선', roid: '소행성', wreck: '잔해', can: '컨테이너', station: '기지', gate: '관문', beacon: '신호기', planet: '행성', landmark: '표지' };
+  const celKind = { station: '기지', gate: '관문', belt: '소행성대', anom: '전투 이상현상', data: '데이터 사이트', relic: '유물 사이트', combat: '숨겨진 해적 기지', mission: '임무 지역', landmark: '고유 표지' };
+  const titleCel = (c) => (G.celTitle ? G.celTitle(S, SP.sys, c) : c.name);
+  const titleEnt = (e, d) => (G.entTitle ? G.entTitle(S, SP, e, d) : e.name);
   function renderOverview() {
     if (!SP) return; if (UI.sheetHold && !UI.sheetForce) return; // 손가락으로 끄는 동안엔 다시 그리지 않음(손 밑 요소가 사라지면 터치가 끊김)
     const pl = SP.pl;
@@ -520,7 +575,7 @@
     const ovmin = $('#space').classList.contains('ovmin');
     let sumHtml = '';
     if (ovmin && MOB()) { const se = UI.sel && G.byId(SP, UI.sel); const where = SP.cel && G.celInfo ? '' : '';
-      const st = busy ? (SP.warp ? '워프 중…' : SP.docking ? '도킹 접근 중…' : '출항 중…') : SP.intent ? `<b>${IN[SP.intent.type] || '자동 진행 중'}</b>${se ? ' · ' + esc(se.name) : ''}` : se ? `선택: ${esc(se.name)}` : `대기 중 · ${esc(G.systems[SP.sys].name)}`;
+      const st = busy ? (SP.warp ? '워프 중…' : SP.docking ? '도킹 접근 중…' : '출항 중…') : SP.intent ? `<b>${IN[SP.intent.type] || '자동 진행 중'}</b>${se ? ' · ' + esc(titleEnt(se, G.dist(pl, se))) : ''}` : se ? `선택: ${esc(titleEnt(se, G.dist(pl, se)))}` : `대기 중 · ${esc(G.systems[SP.sys].name)}`;
       sumHtml = `<div class="ovsum mobonly"><span class="st">${st}</span>${SP.intent ? '<button class="sm" data-a="stopIntent">멈춤</button>' : `<button class="go sm" data-a="goHome" ${busy || !G.activeShip(S) ? 'disabled' : ''}>기지로 귀환</button>`}<button class="sm" data-a="ovSheet">목록 ▲</button></div>`; }
     let html = `${sumHtml}<div class="sheetbar mobonly" data-a="ovSheet"><i></i><span>끌어 올리면 펼침 · 내리면 접힘</span></div><div class="ovhome"><button class="go" data-a="goHome" ${busy || !G.activeShip(S) ? 'disabled' : ''}>기지로 귀환</button></div>
       ${SP.intent ? `<div class="intent"><span>${IN[SP.intent.type] || ''}</span><button class="sm" data-a="stopIntent">멈춤</button></div>` : ''}
@@ -529,24 +584,24 @@
     if (UI.ovTab === 'grid') {
       const list = SP.ents.map(e => ({ e, d: G.dist(pl, e) })).sort((a, b) => (b.e.kind === 'npc') - (a.e.kind === 'npc') || a.d - b.d);
       html += `<table>${list.map(({ e, d }) => { const col = e.kind === 'npc' ? '#ff9a7a' : e.kind === 'roid' ? '#e8c9a0' : e.kind === 'can' ? '#9cc4ff' : e.kind === 'wreck' ? '#9a8a78' : e.kind === 'planet' ? '#c99ad6' : '#ffc68a'; const locked = SP.targets.includes(e.id) ? '◎ ' : SP.locking[e.id] != null ? '◌ ' : '';
-        return `<tr class="click ${UI.sel === e.id ? 'sel' : ''}" data-a="sel" data-id="${e.id}" data-kind="${e.kind}"><td style="color:${col}">${locked}${esc(e.name)}</td><td class="small sub">${e.kind === 'roid' ? G.fmt(e.amount) + '㎥' : e.kind === 'npc' ? G.npcTiers[e.tier].cls : e.kind === 'can' ? (e.hacked || e.site === 'loot' ? '열림' : '잠김') : kindName[e.kind] || ''}</td><td class="r small">${km(d)}</td></tr>`; }).join('') || '<tr><td class="sub">근처에 아무것도 없습니다.</td></tr>'}</table>${!UI.sel && list.length ? '<div class="small dim" style="padding:8px">목록에서 하나를 누르면 할 수 있는 일이 아래에 크게 나와요.</div>' : ''}`;
+        return `<tr class="click ${UI.sel === e.id ? 'sel' : ''}" data-a="sel" data-id="${e.id}" data-kind="${e.kind}"><td style="color:${col}">${locked}${esc(titleEnt(e, d))}</td><td class="small sub">${e.kind === 'roid' ? G.fmt(e.amount) + '㎥' : e.kind === 'npc' ? G.npcTiers[e.tier].cls : e.kind === 'can' ? (e.hacked || e.site === 'loot' ? '열림' : '잠김') : kindName[e.kind] || ''}</td><td class="r small">${km(d)}</td></tr>`; }).join('') || '<tr><td class="sub">근처에 아무것도 없습니다.</td></tr>'}</table>${!UI.sel && list.length ? '<div class="small dim" style="padding:8px">목록에서 하나를 누르면 할 수 있는 일이 아래에 크게 나와요.</div>' : ''}`;
     } else {
       const here = G.celInfo(SP, SP.cel); const hp = here ? here.pos : { x: 0, y: 0 };
       const list = G.warpables(SP);
       const route = S.dest && S.dest.sys !== SP.sys ? G.route(SP.sys, S.dest.sys, S.dest.safe) : null;
       html += `<table>${list.map(c => { const au = Math.hypot(c.pos.x - hp.x, c.pos.y - hp.y); const isHere = c.id === SP.cel; const next = route && c.kind === 'gate' && c.ref === route[1];
-        return `<tr class="${isHere ? 'sel' : ''}"><td>${next ? '<span class="warn">▶</span> ' : ''}${esc(c.name)}<div class="small sub">${celKind[c.kind] || ''}${c.kind === 'anom' ? ' · ' + G.npcTiers[c.tier].cls + '급' : ''}</div></td><td class="r small">${isHere ? '현재 위치' : G.fmtAU(au)}</td><td class="r">${isHere ? '' : `<button class="sm ${c.kind === 'belt' || c.kind === 'station' ? 'pri' : ''}" data-a="warp" data-id="${c.id}" data-kind="${c.kind}">워프</button>`}</td></tr>`; }).join('')}</table>`;
+        return `<tr class="${isHere ? 'sel' : ''}"><td>${next ? '<span class="warn">▶</span> ' : ''}${esc(titleCel(c))}<div class="small sub">${isHere || (G.isKnownCel && G.isKnownCel(S, SP.sys, c.id)) ? (celKind[c.kind] || '') : '미확인 신호'}${c.kind === 'anom' && G.isKnownCel && G.isKnownCel(S, SP.sys, c.id) ? ' · ' + G.npcTiers[c.tier].cls + '급' : ''}</div></td><td class="r small">${isHere ? '현재 위치' : G.fmtAU(au)}</td><td class="r">${isHere ? '' : `<button class="sm ${c.kind === 'belt' || c.kind === 'station' ? 'pri' : ''}" data-a="warp" data-id="${c.id}" data-kind="${c.kind}">워프</button>`}</td></tr>`; }).join('')}</table>`;
     }
     html += '</div>';
     const e = UI.sel ? G.byId(SP, UI.sel) : null;
     if (e && UI.ovTab === 'grid') {
       const d = G.dist(pl, e); const locked = SP.targets.includes(e.id);
       const opts = [500, 2500, 5000, 10000, 20000].map(r => `<option value="${r}" ${(UI.range || 2500) === r ? 'selected' : ''}>${km(r)}</option>`).join('');
-      html += `<div class="ovsel"><div class="between"><b>${esc(e.name)}</b><span class="small sub">${km(d)}${e.kind === 'npc' ? ' · ' + Math.round(Math.hypot(e.vx, e.vy)) + 'm/s · 현상금 ' + G.fmtCR(e.bounty) : ''}</span></div>
+      html += `<div class="ovsel"><div class="between"><b>${esc(titleEnt(e, d))}</b><span class="small sub">${km(d)}${e.kind === 'npc' ? ' · ' + Math.round(Math.hypot(e.vx, e.vy)) + 'm/s · 현상금 ' + G.fmtCR(e.bounty) : ''}</span></div>
         ${e.kind === 'npc' ? `<div style="margin:6px 0">${bar(e.hp.s, e.max.s, 's')}${bar(e.hp.a, e.max.a, 'a')}${bar(e.hp.h, e.max.h, 'h')}</div>` : ''}
         ${e.loot && Object.keys(e.loot).length ? `<div class="small sub" style="margin:4px 0">${e.kind === 'can' && !e.hacked && e.site !== 'loot' ? '잠긴 컨테이너 — 조준 후 분석기로 해킹' : '내용물: ' + Object.entries(e.loot).map(([k, q]) => `${G.items[k].name}×${q}`).join(', ')}</div>` : ''}
         ${(() => { const open = e.kind === 'wreck' || (e.kind === 'can' && (e.hacked || e.site === 'loot'));
-          const P = e.kind === 'roid' ? ['mine', '채굴 시작', '다가가서 자동으로 캐요'] : e.kind === 'npc' ? ['attack', '교전 개시', '자동으로 싸워요'] : e.kind === 'station' ? ['dock', '도킹 요청', '기지에 들어가요'] : e.kind === 'gate' ? ['jump', '관문 점프', '→ ' + G.systems[e.ref].name] : open ? ['loot', '잔해 회수', '다가가서 주워요'] : e.kind === 'can' ? ['hack', '보안 해독', '분석기가 필요해요'] : null;
+          const P = e.kind === 'roid' ? ['mine', '채굴 시작', '다가가서 자동으로 캐요'] : e.kind === 'npc' ? ['attack', '교전 개시', '자동으로 싸워요'] : e.kind === 'station' ? ['dock', '도킹 요청', '기지에 들어가요'] : e.kind === 'gate' ? ['jump', '관문 점프', '→ ' + (G.sysLabel ? G.sysLabel(S, e.ref) : G.systems[e.ref].name)] : open ? ['loot', '잔해 회수', '다가가서 주워요'] : e.kind === 'can' ? ['hack', '보안 해독', '분석기가 필요해요'] : null;
           const on = SP.intent && SP.intent.id === e.id && SP.intent.type === (P && P[0]);
           return P ? `<button class="huge ${on ? '' : 'pri'}" data-a="intent" data-t="${P[0]}" ${busy ? 'disabled' : ''}>${on ? '진행 중…' : P[1]}<span>${P[2]}</span></button>` : ''; })()}
         <div class="row minor"><button class="sm" data-a="approach">접근</button><button class="sm" data-a="orbit">공전</button><button class="sm" data-a="keep">거리 유지</button><select id="rangeSel" style="padding:2px 4px;font-size:12px">${opts}</select>
@@ -560,7 +615,7 @@
     if (!SP) return;
     const ids = SP.targets.concat(Object.keys(SP.locking));
     $('#targets').innerHTML = ids.map(id => { const e = G.byId(SP, id); if (!e) return ''; const locking = SP.locking[id] != null;
-      return `<div class="tcard ${SP.active === id ? 'act' : ''}" data-a="activeT" data-id="${id}"><div class="between"><b style="font-size:12px">${esc(e.name)}</b><span class="dim">${locking ? '조준 ' + SP.locking[id].toFixed(1) + 's' : km(G.dist(SP.pl, e))}</span></div>
+      return `<div class="tcard ${SP.active === id ? 'act' : ''}" data-a="activeT" data-id="${id}"><div class="between"><b style="font-size:12px">${esc(titleEnt(e, G.dist(SP.pl, e)))}</b><span class="dim">${locking ? '조준 ' + SP.locking[id].toFixed(1) + 's' : km(G.dist(SP.pl, e))}</span></div>
         ${e.kind === 'npc' ? bar(e.hp.s, e.max.s, 's') + bar(e.hp.a, e.max.a, 'a') + bar(e.hp.h, e.max.h, 'h') : e.kind === 'roid' ? `<div class="small sub">${G.fmt(e.amount)}㎥</div>` : ''}</div>`; }).join('');
   }
   function renderHud() {
@@ -740,7 +795,9 @@
     // 별 배경
     if (SP.bgAt !== SP.cel) { SP.bgAt = SP.cel; SP.bgX = pl.x; SP.bgY = pl.y; }
     c.save();
+    applySectorTheme();
     G.Art.drawSpaceBg && G.Art.drawSpaceBg(c, W, H, SP.sys, -Math.tanh((pl.x - SP.bgX) / 120000) * 60 + yaw * 48, -Math.tanh((pl.y - SP.bgY) / 120000) * 60 - (Math.PI / 2 - pitch) * 70, warping ? 0.35 : 1);
+    if (G.Art.drawSectorMotes && !warping) G.Art.drawSectorMotes(c, W, H, SP.sys, T, reducedMotion());
     const SD = Math.hypot(W, H), ox0 = (W - SD) / 2, oy0 = (H - SD) / 2;
     const ca = Math.cos(yaw), sa = Math.sin(yaw);
     const pitchOff = (Math.PI / 2 - pitch) * 0.18 * SD;
@@ -776,9 +833,11 @@
     if (!warping) { const pls = G.celestials(SP.sys).filter(x => x.kind === 'planet' && x.id !== SP.cel).map(p => ({ p, d: Math.hypot(p.pos.x - hp.x, p.pos.y - hp.y) })).sort((a, b) => a.d - b.d);
       pls.slice(0, 2).forEach((near) => { const pa = Math.atan2(near.p.pos.y - hp.y, near.p.pos.x - hp.x); const pw = farWorld(pa, near.d); const pp = pr(pw.x, pw.y); if (!pp || pp.behind) return;
         const pR = G.clamp(G.clamp(14 / Math.sqrt(Math.max(0.2, near.d)), 5, 18) * (pp.scale / ZREF), 5, Math.min(W, H) * 0.16);
-        G.Art.drawPlanet(c, pp.x, pp.y, pR, near.p.ptype, SP.sys * 10 + near.p.ref, Math.atan2((sP.y || 0) - pp.y, (sP.x || 0) - pp.x));
-        c.font = '10px ' + FONT; labelAt(c, pp, `${near.p.name} · ${G.fmtAU(near.d)}`, pR + 13, 'rgba(232,201,160,0.88)', W, H); });
-      UI.spaceScale = { starAU: dAU, starLabel: G.fmtAU(dAU), planets: pls.slice(0, 2).map(n => ({ name: n.p.name, au: n.d, label: G.fmtAU(n.d) })), localPx }; }
+        const knownP = !(G.isKnownCel) || G.isKnownCel(S, SP.sys, near.p.id);
+        if (knownP) G.Art.drawPlanet(c, pp.x, pp.y, pR, near.p.ptype, SP.sys * 10 + near.p.ref, Math.atan2((sP.y || 0) - pp.y, (sP.x || 0) - pp.x));
+        else { const g2 = c.createRadialGradient(pp.x - pR * 0.3, pp.y - pR * 0.3, pR * 0.12, pp.x, pp.y, pR); g2.addColorStop(0, 'rgba(90,96,110,0.95)'); g2.addColorStop(1, 'rgba(18,20,28,0.95)'); c.fillStyle = g2; c.beginPath(); c.arc(pp.x, pp.y, pR, 0, 7); c.fill(); }
+        c.font = '10px ' + FONT; labelAt(c, pp, `${knownP ? near.p.name : '미확인 신호'} · ${G.fmtAU(near.d)}`, pR + 13, 'rgba(232,201,160,0.88)', W, H); });
+      UI.spaceScale = { starAU: dAU, starLabel: G.fmtAU(dAU), planets: pls.slice(0, 2).map(n => ({ name: (G.isKnownCel && G.isKnownCel(S, SP.sys, n.p.id)) ? n.p.name : '미확인 신호', au: n.d, label: G.fmtAU(n.d) })), localPx }; }
     const wo = $('#warpov');
     const wtxt = SP.docking ? `도킹 진행<div>기지 출입문이 열립니다</div>` : SP.undocking ? `출항<div>기지에서 빠져나가는 중</div>`
       : SP.warp ? (SP.warp.phase === 'align' ? `워프 준비 ${Math.max(0, SP.warp.align - SP.warp.t).toFixed(1)}<div>→ ${esc(SP.warp.name)}</div>` : `워프 항행<div>→ ${esc(SP.warp.name)}</div>`)
@@ -828,7 +887,7 @@
     const drawLabel = (e, p, vis) => {
       if (e.kind === 'roid' && UI.sel !== e.id && !SP.targets.includes(e.id) && SP.locking[e.id] == null) return;
       c.font = '11px ' + FONT;
-      labelAt(c, p, e.name, vis + 14, e.kind === 'npc' ? '#ff9a7a' : '#e8c9a0', W, H);
+      labelAt(c, p, titleEnt(e, G.dist(pl, e)), vis + 14, e.kind === 'npc' ? '#ff9a7a' : '#e8c9a0', W, H);
     };
     const drawEnt = (e) => {
       const p = pr(e.x, e.y); if (!p || p.behind) return;
@@ -840,11 +899,12 @@
       if (e.kind === 'planet') {
         const rad = Math.max(70, e.r * p.scale);
         G.Art.drawPlanet(c, x, y, rad, e.ptype, G.hash(e.name), lightA(x, y));
-        c.font = '12px ' + FONT; labelAt(c, p, `${e.name} · ${G.ptypeOf(e.ptype).name}`, rad + 18, '#e8c9a0', W, H);
+        c.font = '12px ' + FONT; labelAt(c, p, titleEnt(e, G.dist(pl, e)), rad + 18, '#e8c9a0', W, H);
         G.Art.zoomS = prevZS; return;
       }
-      if (e.kind === 'station') { let door = 0; if (SP.docking) door = dk < 0.7 ? Math.min(1, dk / 0.35) : Math.max(0, 1 - (dk - 0.7) / 0.3); else if (SP.undocking) door = uk < 0.6 ? Math.min(1, uk / 0.2) : Math.max(0, 1 - (uk - 0.6) / 0.4); const ST = e.ref && G.stations[e.ref]; G.Art.stOwner = ST && ST.owner; G.Art.stSize = ST && ST.size; G.Art.drawStation(c, x, y, Math.max(8, r), door, T); G.Art.stOwner = G.Art.stSize = null; }
-      else if (e.kind === 'gate') G.Art.drawGate(c, x, y, Math.max(8, r), T);
+      if (e.kind === 'station') { let door = 0; if (SP.docking) door = dk < 0.7 ? Math.min(1, dk / 0.35) : Math.max(0, 1 - (dk - 0.7) / 0.3); else if (SP.undocking) door = uk < 0.6 ? Math.min(1, uk / 0.2) : Math.max(0, 1 - (uk - 0.6) / 0.4); const ST = e.ref && G.stations[e.ref]; G.Art.stOwner = ST && ST.owner; G.Art.stSize = ST && ST.size; G.Art.stStyle = (G.sectorStyle && G.sectorStyle(SP.sys)) || 'frontier'; G.Art.drawStation(c, x, y, Math.max(8, r), door, T); G.Art.stOwner = G.Art.stSize = null; }
+      else if (e.kind === 'gate') { G.Art.stStyle = (G.sectorStyle && G.sectorStyle(SP.sys)) || 'frontier'; G.Art.drawGate(c, x, y, Math.max(8, r), T); }
+      else if (e.kind === 'landmark') { c.save(); c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(x, y, 0, x, y, Math.max(10, r)); g.addColorStop(0, 'rgba(230,210,170,0.7)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, Math.max(10, r), 0, 7); c.fill(); c.restore(); c.strokeStyle = '#e8c9a0'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, y - r * 0.8); c.lineTo(x, y + r * 0.4); c.stroke(); }
       else if (e.kind === 'roid') { const k0 = G.hash(e.id); c.fillStyle = G.ores[e.ore].color; c.beginPath(); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; const kk = 0.72 + ((G.hash(e.id + i) % 100) / 100) * 0.4; c.lineTo(x + Math.cos(a) * rr * kk, y + Math.sin(a) * rr * kk); } c.closePath(); c.fill(); c.fillStyle = 'rgba(0,0,0,0.45)'; c.beginPath(); c.arc(x + rr * 0.25, y + rr * 0.2, rr * 0.55, 0, 7); c.fill(); if (k0 % 3 === 0) { c.fillStyle = 'rgba(255,255,255,0.25)'; c.fillRect(x - rr * 0.3, y - rr * 0.35, 2, 2); } }
       else if (e.kind === 'npc') { const a = Math.hypot(e.vx, e.vy) > 3 ? Math.atan2(e.vy, e.vx) : 0; const sc = { f: 0.9, d: 1.1, c: 1.4, bc: 1.7, bs: 2.1 }[e.tier] || 1; G.Art._nid = e.id; G.Art.trailAng = headingAng(cam, e.x, e.y, a); G.Art.drawShip(c, x, y, a, sc, e.navy ? 'navy' : e.faction === 'void' ? 'void' : 'raven', T); G.Art.trailAng = null; G.Art._nid = null; if (e.flee != null) { c.strokeStyle = '#ffb000'; c.setLineDash([3, 3]); strokeRing(c, cam, e.x, e.y, (rr + 10) / Math.max(p.scale, 1e-6)); c.setLineDash([]); } }
       else if (e.kind === 'wreck') { const s = Math.max(0.45, zs); c.fillStyle = '#6a6e78'; c.save(); c.translate(x, y); c.rotate(G.hash(e.id) % 6); c.fillRect(-6 * s, -2 * s, 12 * s, 4 * s); c.fillRect(-2 * s, -5 * s, 3 * s, 10 * s); c.restore(); }
@@ -1270,17 +1330,18 @@
     const p = G.celestials(sys).find(x => x.kind === 'planet'); if (p) G.Art.drawPlanet(c, W * 0.18, H * 1.25, H * 0.95, p.ptype, sys * 10 + p.ref, -0.6);
     const dockSt = S.loc.station && G.stations[S.loc.station];
     G.Art.stOwner = dockSt && dockSt.owner; G.Art.stSize = dockSt && dockSt.size;
+    G.Art.stStyle = (G.sectorStyle && G.sectorStyle(S.loc.sys)) || 'frontier';
     G.Art.camPitch = 0.95; G.Art.camYaw = 0.55;
     G.Art.drawStation(c, W * 0.55, H * 0.5, 44, 0, 0);
-    G.Art.stOwner = G.Art.stSize = null; G.Art.camPitch = null; G.Art.camYaw = null;
+    G.Art.stOwner = G.Art.stSize = null; G.Art.stStyle = null; G.Art.camPitch = null; G.Art.camYaw = null;
     const sh = G.activeShip(S); if (sh) G.Art.drawShip(c, W * 0.55 + 110, H * 0.52, Math.PI, 1.6, 'player', 0);
     c.font = '11px ' + FONT; c.fillStyle = '#ffc68a'; c.fillText(`${G.stations[S.loc.station].name} · 정박 중 · ${star.name}`, 10, H - 10);
   }
   // ---- 성계도: 빛나는 항성 + 궤도 + 미탐사 행성(?) ----
   function sysMapHtml() {
     const list = G.warpables(SP); const vis = S.visited || {};
-    const rows = list.map(c2 => { const isP = c2.kind === 'planet'; const known = vis[SP.sys + '|' + c2.id]; const here = c2.id === SP.cel;
-      return `<tr class="${here ? 'sel' : ''}"><td>${isP && !known ? '<b style="color:var(--gold)">?</b> 미탐사 행성' : esc(c2.name)}<div class="small sub">${isP ? (known ? G.ptypeOf(c2.ptype).name : '탐사하면 이벤트가 있어요') : ({ station: '기지', gate: '관문', belt: '소행성대', anom: '전투 지역', data: '데이터 신호', relic: '유물 신호', combat: '숨겨진 기지', mission: '임무 지역' }[c2.kind] || '')}</div></td><td class="r">${here ? '현재 위치' : `<button class="sm ${isP && !known ? 'pri' : ''}" data-a="smWarp" data-id="${c2.id}">워프</button>`}</td></tr>`; }).join('');
+    const rows = list.map(c2 => { const isP = c2.kind === 'planet'; const known = G.isKnownCel ? G.isKnownCel(S, SP.sys, c2.id) : vis[SP.sys + '|' + c2.id]; const here = c2.id === SP.cel;
+      return `<tr class="${here ? 'sel' : ''}"><td>${esc(titleCel(c2))}<div class="small sub">${known ? (isP ? G.ptypeOf(c2.ptype).name : ({ station: '기지', gate: '관문', belt: '소행성대', anom: '전투 지역', data: '데이터 신호', relic: '유물 신호', combat: '숨겨진 기지', mission: '임무 지역', landmark: '고유 표지' }[c2.kind] || '')) : (isP ? '탐사하면 이벤트가 있어요' : '미확인 신호')}</div></td><td class="r">${here ? '현재 위치' : `<button class="sm ${isP && !known ? 'pri' : ''}" data-a="smWarp" data-id="${c2.id}" data-kind="${c2.kind}">워프</button>`}</td></tr>`; }).join('');
     const star = G.starOf(SP.sys);
     return `<div class="between"><h2>성계도 — ${G.systems[SP.sys].name}</h2><button class="sm" data-a="closeModal">닫기</button></div>
       <div class="mapwrap" style="grid-template-columns:minmax(0,1fr) 320px;width:min(1040px,90vw)"><canvas id="smcv" width="600" height="560" data-a="smClick" style="width:min(100%,74vh);height:auto;justify-self:center"></canvas>
@@ -1299,13 +1360,13 @@
     [1, 2, 5, 10, 15, 20].forEach(au => { if (au <= maxR + 0.2) { const r = au * k; if (r > 18 && r < Math.min(W, H) / 2 - 8) { c.beginPath(); c.arc(cx, cy, r, 0, 7); c.strokeStyle = 'rgba(201,154,214,0.14)'; c.stroke(); c.fillText(G.fmtAU(au), cx + r + 3, cy - 2); } } });
     const vis = S.visited || {}; const hits = [];
     list.forEach(o => { const x = cx + o.pos.x * k, y = cy + o.pos.y * k; hits.push({ id: o.id, x, y });
-      if (o.kind === 'planet') { const known = vis[SP.sys + '|' + o.id]; G.Art.drawPlanet(c, x, y, 13 + o.ref * 2, o.ptype, SP.sys * 10 + o.ref, Math.atan2(cy - y, cx - x));
-        if (!known) { c.fillStyle = '#000'; c.beginPath(); c.arc(x + 12, y - 12, 8, 0, 7); c.fill(); c.font = 'bold 13px ' + FONT; c.fillStyle = '#ffb000'; c.textAlign = 'center'; c.fillText('?', x + 12, y - 7.5); } }
+      if (o.kind === 'planet') { const known = G.isKnownCel ? G.isKnownCel(S, SP.sys, o.id) : vis[SP.sys + '|' + o.id]; if (known) G.Art.drawPlanet(c, x, y, 13 + o.ref * 2, o.ptype, SP.sys * 10 + o.ref, Math.atan2(cy - y, cx - x)); else { c.fillStyle = '#1a2030'; c.beginPath(); c.arc(x, y, 10, 0, 7); c.fill(); c.strokeStyle = '#ffb000'; c.beginPath(); c.arc(x, y, 10, 0, 7); c.stroke(); c.font = 'bold 13px ' + FONT; c.fillStyle = '#ffb000'; c.textAlign = 'center'; c.fillText('?', x, y + 4.5); } }
       else if (o.kind === 'station') G.Art.drawStation(c, x, y, 8, 0, 0);
       else if (o.kind === 'gate') G.Art.drawGate(c, x, y, 7, 0);
+      else if (o.kind === 'landmark') { c.strokeStyle = '#e8c9a0'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, y - 8); c.lineTo(x, y + 5); c.moveTo(x - 4, y - 5); c.lineTo(x + 4, y - 5); c.stroke(); }
       else if (o.kind === 'belt') { c.fillStyle = '#c9a47a'; for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28; c.fillRect(x + Math.cos(a) * 7 - 1, y + Math.sin(a) * 7 - 1, 2.5, 2.5); } }
       else { c.strokeStyle = o.kind === 'mission' || o.kind === 'anom' ? '#ff7a5e' : '#9cc4ff'; c.lineWidth = 2; c.beginPath(); c.moveTo(x - 6, y); c.lineTo(x, y - 6); c.lineTo(x + 6, y); c.lineTo(x, y + 6); c.closePath(); c.stroke(); }
-      c.font = '11px ' + FONT; c.textAlign = 'center'; c.fillStyle = o.id === SP.cel ? '#ff9a4a' : '#e8c9a0'; c.fillText(o.kind === 'planet' && !vis[SP.sys + '|' + o.id] ? '미탐사' : o.name, x, y + 24);
+      c.font = '11px ' + FONT; c.textAlign = 'center'; c.fillStyle = o.id === SP.cel ? '#ff9a4a' : '#e8c9a0'; c.fillText(titleCel(o), x, y + 24);
       if (o.id === SP.cel) { c.strokeStyle = '#ff9a4a'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 17, 0, 7); c.stroke(); } });
     cv._hits = hits;
   }
@@ -1427,7 +1488,7 @@
     if (D) c.tradeIds = Object.keys(G.hangar(S, S.loc.station)).filter(k => G.items[k] && G.items[k].cat === 'trade');
     const m = S.missions.active[S.missions.active.length - 1]; if (m) c.mission = { title: m.title, type: m.type, hint: missionHint(m) };
     const tp = G.trainProgress(S); if (tp && S.queue[0]) c.train = { name: G.skills[S.queue[0].id].name, lvl: S.queue[0].lvl, left: G.fmtDur(tp.left) };
-    if (UI.mapSel && G.systems[UI.mapSel]) c.mapSel = G.systems[UI.mapSel].name; if (S.dest) c.dest = G.systems[S.dest.sys].name;
+    if (UI.mapSel && G.systems[UI.mapSel]) c.mapSel = G.sysLabel ? G.sysLabel(S, UI.mapSel) : G.systems[UI.mapSel].name; if (S.dest) c.dest = G.sysLabel ? G.sysLabel(S, S.dest.sys) : G.systems[S.dest.sys].name;
     c.standText = Object.values(G.factions).map(f => ({ n: f.name, v: S.standings[f.id] || 0 })).sort((a, b) => b.v - a.v).slice(0, 3).map(x => `${x.n} ${x.v.toFixed(1)}`).join(' · ');
     c.lv2 = G.levelReq[2]; c.lv3 = G.levelReq[3];
     const r = step.info(c) || {};

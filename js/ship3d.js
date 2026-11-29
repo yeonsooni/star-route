@@ -718,33 +718,40 @@ vec3 c=vk>0.5?vec3(1.0,0.84,0.55):vec3(0.55,0.82,1.0);gl_FragColor=vec4(c*a+vec3
     void:   { tint: [0.96, 0.94, 1.07], light: hex('#b884ff'), mid: hex('#403058') },
   };
   const stCache = {};
-  function stationMeshes(size, fac) {
+  const gateCache = {};
+  function stationMeshes(size, fac, style) {
     size = size === 1 || size === 3 ? size : 2;
     fac = FAC_ST[fac] ? fac : 'aurel';
-    const key = size + ':' + fac;
+    style = style || 'frontier';
+    if (style !== 'crystal' && style !== 'forge' && style !== 'veil') style = 'frontier';
+    const key = size + ':' + fac + ':' + style;
     if (stCache[key]) return stCache[key];
+    const built = style === 'crystal' ? buildStCrystal(size, fac)
+      : style === 'forge' ? buildStForge(size, fac)
+      : style === 'veil' ? buildStVeil(size, fac)
+      : buildStFrontier(size, fac);
+    return (stCache[key] = built);
+  }
+  function packMesh(m) {
+    let R = 0; for (let i = 0; i < m.p.length; i += 3) R = Math.max(R, Math.hypot(m.p[i], m.p[i + 1], m.p[i + 2]));
+    return { m, R, tris: m.p.length / 9 };
+  }
+  function buildStFrontier(size, fac) {
     const F = FAC_ST[fac];
     const sc = size === 1 ? 0.78 : size === 3 ? 1.18 : 1;
     const core = new Mesh(), ring = new Mesh();
     const hull = PAL.hull, hull2 = PAL.hull2, dark = PAL.dark, acc = PAL.accent;
-    // 중심 첨탑
     cylY(core, 0, 0, -1.15 * sc, 1.65 * sc, 0.22 * sc, 0.13 * sc, 12, hull, { smooth: true, cap0: dark, cap1: acc, em1: 0.2 });
     cylY(core, 0, 0, 1.55 * sc, 2.05 * sc, 0.07 * sc, 0.03 * sc, 8, dark, { cap1: F.light, em1: 0.55 });
     core.light(0, 2.05 * sc, 0, 0.16 * sc);
-    // 주 서식 원반
     torusArc(core, 0.62 * sc, 0.16 * sc, 0, Math.PI * 2, 20, 8, hull2, 0, 'xz');
     cylY(core, 0, 0, -0.08 * sc, 0.28 * sc, 0.55 * sc, 0.58 * sc, 14, hull, { open: true });
     cylY(core, 0, 0, -0.22 * sc, -0.08 * sc, 0.48 * sc, 0.55 * sc, 12, dark, { open: true });
-    // 아랫 모듈
     if (size !== 1) {
       torusArc(core, 0.42 * sc, 0.11 * sc, 0, Math.PI * 2, 16, 7, hull2, 0, 'xz');
       cylY(core, 0, 0, -0.85 * sc, -0.48 * sc, 0.28 * sc, 0.36 * sc, 10, hull, { open: true });
     }
-    if (size === 3) {
-      torusArc(core, 0.38 * sc, 0.06 * sc, 0, Math.PI * 2, 14, 6, dark, 0, 'xz');
-      // 두 번째 고리는 ring 메시에 높이만 다르게 — 아래 본링과 함께 돎
-    }
-    // 창
+    if (size === 3) torusArc(core, 0.38 * sc, 0.06 * sc, 0, Math.PI * 2, 14, 6, dark, 0, 'xz');
     const winN = fac === 'aurel' ? 14 : 10;
     for (let i = 0; i < winN; i++) {
       const a = i / winN * Math.PI * 2 + 0.1;
@@ -754,7 +761,6 @@ vec3 c=vk>0.5?vec3(1.0,0.84,0.55):vec3(0.55,0.82,1.0);gl_FragColor=vec4(c*a+vec3
       const a = i / 6 * Math.PI * 2;
       core.port(Math.cos(a) * 0.20 * sc, 0.9 * sc, Math.sin(a) * 0.20 * sc, 1.1 * sc);
     }
-    // 도킹 베이 — 한쪽으로 튀어나와 궤도를 돌리면 분명히 자리가 바뀜
     const bx = 0.95 * sc, by = -0.02 * sc;
     core.emBox(bx, by, 0, 0.42 * sc, 0.20 * sc, 0.26 * sc, hull2, 0);
     core.emBox(bx + 0.08 * sc, by, 0, 0.28 * sc, 0.15 * sc, 0.20 * sc, dark, 0);
@@ -763,131 +769,324 @@ vec3 c=vk>0.5?vec3(1.0,0.84,0.55):vec3(0.55,0.82,1.0);gl_FragColor=vec4(c*a+vec3
     core.light(bx + 0.46 * sc, by, 0, 0.22 * sc);
     core.emBox(bx, by + 0.22 * sc, 0, 0.36 * sc, 0.03 * sc, 0.28 * sc, acc, 0.15);
     core.emBox(bx, by - 0.22 * sc, 0, 0.36 * sc, 0.03 * sc, 0.28 * sc, acc, 0.1);
-    // 반대편 통신 접시 — 비대칭
     core.emBox(-0.85 * sc, 0.35 * sc, 0, 0.10 * sc, 0.08 * sc, 0.10 * sc, hull2, 0);
     core.emBox(-1.02 * sc, 0.35 * sc, 0, 0.08 * sc, 0.02 * sc, 0.16 * sc, dark, 0);
     core.emBox(-1.08 * sc, 0.35 * sc, 0, 0.03 * sc, 0.03 * sc, 0.03 * sc, F.light, 0.5);
-    // 살(스포크) — 본체에 붙여 고리만 돌아가게
     const spokeN = size === 3 ? 6 : 4;
     for (let i = 0; i < spokeN; i++) {
       const a = i / spokeN * Math.PI * 2;
       const x1 = Math.cos(a) * 0.62 * sc, z1 = Math.sin(a) * 0.62 * sc;
       const x2 = Math.cos(a) * 1.28 * sc, z2 = Math.sin(a) * 1.28 * sc;
-      const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
-      const len = Math.hypot(x2 - x1, z2 - z1) / 2;
-      // 얇은 상자. 회전은 XZ
       const ca = Math.cos(a), sa = Math.sin(a);
-      // 대략적 길이를 emBox로 (축 정렬이 아니므로 작은 세그먼트 여러 개)
       for (let k = 0; k < 3; k++) {
         const t = (k + 0.5) / 3;
         const x = x1 + (x2 - x1) * t, z = z1 + (z2 - z1) * t;
         core.emBox(x, 0.05 * sc, z, 0.045 * sc + 0.10 * sc * Math.abs(ca), 0.03 * sc, 0.045 * sc + 0.10 * sc * Math.abs(sa), hull2, 0);
       }
     }
-    // 세력별 디테일
     if (fac === 'kastra') {
       core.emBox(0.0, 0.55 * sc, 0.55 * sc, 0.12 * sc, 0.35 * sc, 0.12 * sc, hull2, 0);
       core.emBox(0.0, 0.55 * sc, -0.55 * sc, 0.12 * sc, 0.35 * sc, 0.12 * sc, hull2, 0);
-      core.emBox(0.0, 0.85 * sc, 0.55 * sc, 0.06 * sc, 0.04 * sc, 0.06 * sc, acc, 0.25);
-      core.emBox(0.0, 0.85 * sc, -0.55 * sc, 0.06 * sc, 0.04 * sc, 0.06 * sc, acc, 0.25);
     } else if (fac === 'nordin') {
       core.emBox(0.45 * sc, -0.7 * sc, 0.45 * sc, 0.16 * sc, 0.14 * sc, 0.16 * sc, hull2, 0);
       core.emBox(-0.45 * sc, -0.7 * sc, -0.45 * sc, 0.16 * sc, 0.14 * sc, 0.16 * sc, hull2, 0);
     } else if (fac === 'raven') {
       core.mast(0.18 * sc, 1.4 * sc, 0.12 * sc, 0.7 * sc, 0.018 * sc, dark);
-      core.mast(-0.08 * sc, 1.5 * sc, -0.16 * sc, 0.55 * sc, 0.014 * sc, dark);
     } else if (fac === 'void') {
       for (let i = 0; i < 5; i++) {
         const a = i / 5 * Math.PI * 2;
         core.spine(Math.cos(a) * 0.2 * sc, 1.3 * sc, Math.sin(a) * 0.2 * sc, 0.45 * sc, 0.03 * sc, dark);
       }
-    } else {
-      core.mast(0, 1.9 * sc, 0, 0.35 * sc, 0.02 * sc, dark);
-    }
+    } else core.mast(0, 1.9 * sc, 0, 0.35 * sc, 0.02 * sc, dark);
     core.greeble(1100 + size * 17 + fac.length * 31, -0.4 * sc, 1.1 * sc, 0.5 * sc, 0.4 * sc, size === 3 ? 16 : 10, dark);
-
-    // 회전 고리
     const RR = (size === 3 ? 1.72 : 1.52) * sc;
     torusArc(ring, RR, (size === 1 ? 0.055 : 0.07) * sc, 0, Math.PI * 2, 24, 8, hull, 0, 'xz');
     torusArc(ring, RR, 0.028 * sc, 0, Math.PI * 2, 20, 6, acc, 0.08, 'xz');
-    // 고리 위 집게·판
     for (let i = 0; i < spokeN; i++) {
       const a = (i + 0.5) / spokeN * Math.PI * 2;
       ring.emBox(Math.cos(a) * RR, 0.0, Math.sin(a) * RR, 0.10 * sc, 0.06 * sc, 0.10 * sc, hull2, 0);
       ring.emBox(Math.cos(a) * RR, 0.08 * sc, Math.sin(a) * RR, 0.04 * sc, 0.02 * sc, 0.04 * sc, F.light, 0.45);
       ring.light(Math.cos(a) * RR, 0.1 * sc, Math.sin(a) * RR, 0.08 * sc);
     }
-    if (size === 3) {
-      torusArc(ring, 1.05 * sc, 0.045 * sc, 0, Math.PI * 2, 18, 6, hull2, 0, 'xz');
-    }
+    if (size === 3) torusArc(ring, 1.05 * sc, 0.045 * sc, 0, Math.PI * 2, 18, 6, hull2, 0, 'xz');
     if (fac === 'nordin') {
       for (let i = 0; i < 4; i++) {
         const a = i / 4 * Math.PI * 2 + 0.4;
         ring.emBox(Math.cos(a) * RR, -0.12 * sc, Math.sin(a) * RR, 0.14 * sc, 0.08 * sc, 0.10 * sc, hull2, 0);
       }
     }
-    const pack = (m) => {
-      let R = 0; for (let i = 0; i < m.p.length; i += 3) R = Math.max(R, Math.hypot(m.p[i], m.p[i + 1], m.p[i + 2]));
-      return { m, R, tris: m.p.length / 9 };
-    };
-    return (stCache[key] = { core: pack(core), ring: pack(ring), tint: F.tint, key });
+    return { core: packMesh(core), ring: packMesh(ring), tint: F.tint, key: size + ':' + fac + ':frontier' };
   }
-  const gateCache = {};
-  function gateMeshes() {
-    if (gateCache.v1) return gateCache.v1;
+  function buildStCrystal(size, fac) {
+    const sc = size === 1 ? 0.78 : size === 3 ? 1.18 : 1;
+    const core = new Mesh(), ring = new Mesh();
+    const ivory = hex('#d8d0c4'), ivory2 = hex('#c4b49a'), bronze = hex('#c49652'), bronzeD = hex('#6a5240');
+    const cyan = hex('#8ec8dc'), cyanH = hex('#d0eef6');
+    cylY(core, 0, 0, -0.9 * sc, 1.9 * sc, 0.16 * sc, 0.07 * sc, 14, ivory, { smooth: true, cap0: bronzeD, cap1: bronze, em1: 0.2 });
+    cylY(core, 0, 0, 1.85 * sc, 2.35 * sc, 0.05 * sc, 0.018 * sc, 8, bronzeD, { cap1: cyanH, em1: 0.6 });
+    core.light(0, 2.35 * sc, 0, 0.18 * sc);
+    octa(core, 0, 2.42 * sc, 0, 0.07 * sc, cyanH, 0.7);
+    torusArc(core, 0.52 * sc, 0.11 * sc, 0, Math.PI * 2, 22, 8, ivory2, 0, 'xz');
+    cylY(core, 0, 0, -0.06 * sc, 0.22 * sc, 0.44 * sc, 0.48 * sc, 14, ivory, { open: true, smooth: true });
+    // 결정 버팀대
+    for (let i = 0; i < 5; i++) {
+      const a = i / 5 * Math.PI * 2 + 0.2;
+      octa(core, Math.cos(a) * 0.52 * sc, 0.22 * sc, Math.sin(a) * 0.52 * sc, 0.06 * sc, i % 2 ? cyan : cyanH, 0.5);
+    }
+    // 우아한 도킹 알cove
+    core.emBox(0.85 * sc, 0, 0, 0.32 * sc, 0.14 * sc, 0.20 * sc, ivory2, 0);
+    core.emBox(1.08 * sc, 0, 0, 0.08 * sc, 0.10 * sc, 0.14 * sc, bronzeD, 0);
+    core.emBox(1.16 * sc, 0, 0, 0.03 * sc, 0.07 * sc, 0.09 * sc, cyan, 0.7);
+    core.light(1.22 * sc, 0, 0, 0.16 * sc);
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2;
+      core.port(Math.cos(a) * 0.48 * sc, 0.1 * sc, Math.sin(a) * 0.48 * sc, 1.4 * sc);
+    }
+    const RR = (size === 3 ? 1.65 : 1.42) * sc;
+    torusArc(ring, RR, 0.05 * sc, 0, Math.PI * 2, 28, 8, ivory, 0, 'xz');
+    torusArc(ring, RR, 0.02 * sc, 0, Math.PI * 2, 24, 6, bronze, 0.12, 'xz');
+    const n = size === 3 ? 8 : 6;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2;
+      octa(ring, Math.cos(a) * RR, 0.08 * sc, Math.sin(a) * RR, 0.055 * sc, cyan, 0.55);
+      ring.light(Math.cos(a) * RR, 0.1 * sc, Math.sin(a) * RR, 0.08 * sc);
+    }
+    if (size === 3) torusArc(ring, 0.95 * sc, 0.035 * sc, 0, Math.PI * 2, 20, 6, ivory2, 0, 'xz');
+    return { core: packMesh(core), ring: packMesh(ring), tint: [1.05, 1.0, 0.94], key: size + ':' + fac + ':crystal' };
+  }
+  function buildStForge(size, fac) {
+    const sc = size === 1 ? 0.78 : size === 3 ? 1.18 : 1;
+    const core = new Mesh(), ring = new Mesh();
+    const steel = hex('#6a7178'), steel2 = hex('#4a5158'), rust = hex('#6a4a38'), dark = hex('#2a2c30');
+    const amber = hex('#d49a48'), haz = hex('#c9a24a'), blk = hex('#1a1c1e');
+    // 각진 중심 탑
+    core.emBox(0, 0.2 * sc, 0, 0.28 * sc, 1.15 * sc, 0.28 * sc, steel, 0);
+    core.emBox(0, 1.4 * sc, 0, 0.18 * sc, 0.22 * sc, 0.18 * sc, steel2, 0);
+    core.emBox(0, 1.7 * sc, 0, 0.08 * sc, 0.16 * sc, 0.08 * sc, dark, 0);
+    core.emBox(0, 1.88 * sc, 0, 0.04 * sc, 0.04 * sc, 0.04 * sc, amber, 0.7);
+    core.light(0, 1.92 * sc, 0, 0.16 * sc);
+    // 블록 몸체
+    core.emBox(0, -0.05 * sc, 0, 0.72 * sc, 0.28 * sc, 0.55 * sc, steel2, 0);
+    core.emBox(0, -0.45 * sc, 0, 0.55 * sc, 0.18 * sc, 0.45 * sc, rust, 0);
+    // 경고 줄무늬
+    for (let i = 0; i < 6; i++) {
+      const z = -0.4 * sc + i * 0.16 * sc;
+      core.emBox(0.72 * sc, 0.08 * sc, z, 0.02 * sc, 0.06 * sc, 0.06 * sc, i % 2 ? haz : blk, i % 2 ? 0.15 : 0);
+    }
+    // 리벳
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2;
+      core.emBox(Math.cos(a) * 0.70 * sc, 0.18 * sc, Math.sin(a) * 0.52 * sc, 0.03 * sc, 0.025 * sc, 0.03 * sc, dark, 0);
+    }
+    // 두꺼운 도킹 베이
+    core.emBox(0.95 * sc, 0, 0, 0.40 * sc, 0.22 * sc, 0.30 * sc, steel, 0);
+    core.emBox(1.22 * sc, 0, 0, 0.12 * sc, 0.16 * sc, 0.22 * sc, dark, 0);
+    core.emBox(1.34 * sc, 0, 0, 0.03 * sc, 0.12 * sc, 0.16 * sc, amber, 0.75);
+    core.light(1.40 * sc, 0, 0, 0.2 * sc);
+    core.emBox(0.95 * sc, 0.24 * sc, 0, 0.36 * sc, 0.025 * sc, 0.28 * sc, haz, 0.1);
+    // 굴뚝
+    core.emBox(-0.35 * sc, 0.7 * sc, 0.25 * sc, 0.08 * sc, 0.4 * sc, 0.08 * sc, rust, 0);
+    core.emBox(-0.35 * sc, 1.1 * sc, 0.25 * sc, 0.05 * sc, 0.04 * sc, 0.05 * sc, amber, 0.4);
+    const RR = (size === 3 ? 1.7 : 1.48) * sc;
+    const n = 16;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2, a2 = (i + 1) / n * Math.PI * 2;
+      const mx = (Math.cos(a) + Math.cos(a2)) * 0.5 * RR, mz = (Math.sin(a) + Math.sin(a2)) * 0.5 * RR;
+      ring.emBox(mx, 0, mz, 0.16 * sc, 0.08 * sc, 0.16 * sc, i % 2 ? steel : steel2, 0);
+      if (i % 4 === 0) {
+        ring.emBox(Math.cos(a) * RR, 0.1 * sc, Math.sin(a) * RR, 0.06 * sc, 0.04 * sc, 0.06 * sc, amber, 0.5);
+        ring.light(Math.cos(a) * RR, 0.12 * sc, Math.sin(a) * RR, 0.09 * sc);
+      }
+      if (i % 2 === 0) ring.emBox(Math.cos(a) * RR, -0.08 * sc, Math.sin(a) * RR, 0.05 * sc, 0.02 * sc, 0.05 * sc, i % 4 === 0 ? haz : blk, 0);
+    }
+    if (size === 3) {
+      for (let i = 0; i < 10; i++) {
+        const a = i / 10 * Math.PI * 2;
+        ring.emBox(Math.cos(a) * 1.0 * sc, -0.15 * sc, Math.sin(a) * 1.0 * sc, 0.1 * sc, 0.05 * sc, 0.1 * sc, rust, 0);
+      }
+    }
+    return { core: packMesh(core), ring: packMesh(ring), tint: [1.0, 0.98, 0.94], key: size + ':' + fac + ':forge' };
+  }
+  function buildStVeil(size, fac) {
+    const sc = size === 1 ? 0.78 : size === 3 ? 1.18 : 1;
+    const core = new Mesh(), ring = new Mesh();
+    const flesh = hex('#6a3a48'), flesh2 = hex('#4a2a38'), chitin = hex('#3a2430'), vein = hex('#8a4060');
+    const glow = hex('#c06090'), glowH = hex('#e8a0c0');
+    cylY(core, 0, 0, -1.0 * sc, 1.55 * sc, 0.26 * sc, 0.09 * sc, 12, flesh, { smooth: true, cap0: chitin, cap1: vein, em1: 0.25 });
+    cylY(core, 0, 0, 1.45 * sc, 1.95 * sc, 0.08 * sc, 0.04 * sc, 8, chitin, { cap1: glow, em1: 0.55, smooth: true });
+    core.light(0, 1.95 * sc, 0, 0.16 * sc);
+    // 유기 몸통
+    cylY(core, 0, 0, -0.2 * sc, 0.35 * sc, 0.58 * sc, 0.42 * sc, 12, flesh2, { smooth: true, open: true });
+    cylY(core, 0, 0, -0.55 * sc, -0.15 * sc, 0.40 * sc, 0.55 * sc, 12, flesh, { smooth: true, open: true });
+    // 결절
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2 + 0.15;
+      octa(core, Math.cos(a) * 0.48 * sc, 0.15 * sc, Math.sin(a) * 0.48 * sc, 0.07 * sc, i % 2 ? glow : vein, 0.45);
+    }
+    // 찢어진 듯한 입구
+    cylY(core, 0.7 * sc, 0, -0.12 * sc, 0.12 * sc, 0.16 * sc, 0.12 * sc, 8, chitin, { open: true, smooth: true });
+    core.emBox(1.0 * sc, 0, 0, 0.16 * sc, 0.10 * sc, 0.14 * sc, chitin, 0);
+    core.emBox(1.14 * sc, 0, 0, 0.04 * sc, 0.07 * sc, 0.08 * sc, glow, 0.7);
+    core.light(1.18 * sc, 0, 0, 0.16 * sc);
+    const RR = (size === 3 ? 1.6 : 1.38) * sc;
+    const rFn = (t) => (0.07 + 0.035 * Math.sin(t * Math.PI * 6)) * sc;
+    torusArc(ring, RR, rFn, 0, Math.PI * 2, 24, 8, flesh, 0, 'xz');
+    torusArc(ring, RR * 0.98, 0.025 * sc, 0, Math.PI * 2, 20, 6, vein, 0.15, 'xz');
+    const n = size === 3 ? 8 : 6;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2;
+      octa(ring, Math.cos(a) * RR, 0.06 * sc, Math.sin(a) * RR, 0.06 * sc, glowH, 0.5);
+      ring.light(Math.cos(a) * RR, 0.08 * sc, Math.sin(a) * RR, 0.08 * sc);
+    }
+    if (size === 3) {
+      const r2 = (t) => (0.04 + 0.02 * Math.sin(t * Math.PI * 5)) * sc;
+      torusArc(ring, 0.95 * sc, r2, 0, Math.PI * 2, 18, 6, flesh2, 0, 'xz');
+    }
+    return { core: packMesh(core), ring: packMesh(ring), tint: [1.02, 0.92, 1.04], key: size + ':' + fac + ':veil' };
+  }
+  function gateMeshes(style) {
+    style = style || 'frontier';
+    if (style !== 'crystal' && style !== 'forge' && style !== 'veil') style = 'frontier';
+    if (gateCache[style]) return gateCache[style];
+    const built = style === 'crystal' ? buildGtCrystal() : style === 'forge' ? buildGtForge() : style === 'veil' ? buildGtVeil() : buildGtFrontier();
+    return (gateCache[style] = built);
+  }
+  function buildGtFrontier() {
     const ivory = hex('#d6cfc4'), ivory2 = hex('#c4b8a8'), bronze = hex('#c49652'), bronzeD = hex('#6a5240');
     const cyan = hex('#8ec8dc'), cyanD = hex('#3a6a80'), cyanH = hex('#d0eef6');
     const body = new Mesh(), field = new Mesh();
-    const R = 1.18;
+    const R = 1.18, deg = Math.PI / 180;
     const armR = (t) => 0.095 + 0.07 * Math.sin(t * Math.PI);
-    // 두 초승달 팔 (위·아래 틈)
-    const deg = Math.PI / 180;
     torusArc(body, R, armR, 18 * deg, 162 * deg, 18, 8, ivory, 0, 'xy');
     torusArc(body, R, armR, 198 * deg, 342 * deg, 18, 8, ivory, 0, 'xy');
-    // 안쪽 청동 레일
     const railR = (t) => 0.036 + 0.02 * Math.sin(t * Math.PI);
     torusArc(body, R * 0.90, railR, 20 * deg, 160 * deg, 16, 6, bronze, 0.08, 'xy');
     torusArc(body, R * 0.90, railR, 200 * deg, 340 * deg, 16, 6, bronze, 0.08, 'xy');
-    // 바깥 떠 있는 판
-    const floats = [
-      [40 * deg, 70 * deg], [110 * deg, 140 * deg], [220 * deg, 250 * deg], [290 * deg, 320 * deg],
-    ];
-    floats.forEach(([a, b], i) => {
-      torusArc(body, R * 1.22, 0.04, a, b, 8, 6, i % 2 ? ivory2 : ivory, 0, 'xy');
+    [[40, 70], [110, 140], [220, 250], [290, 320]].forEach(([a, b], i) => {
+      torusArc(body, R * 1.22, 0.04, a * deg, b * deg, 8, 6, i % 2 ? ivory2 : ivory, 0, 'xy');
     });
-    // 작은 부유 마디
     for (let i = 0; i < 6; i++) {
-      const a = (i + 0.5) / 6 * Math.PI * 2;
-      const rr = R * 1.34;
+      const a = (i + 0.5) / 6 * Math.PI * 2, rr = R * 1.34;
       body.emBox(Math.cos(a) * rr, Math.sin(a) * rr, 0, 0.06, 0.045, 0.035, bronzeD, 0);
-      if (i % 2 === 0) body.emBox(Math.cos(a) * rr, Math.sin(a) * rr, 0.04, 0.03, 0.03, 0.02, bronze, 0.2);
     }
-    // 청록 결정 (팔 끝·중간)
-    const tips = [18, 162, 198, 342, 90, 270].map(d => d * deg);
-    tips.forEach((a, i) => {
-      const rr = R, s = i < 4 ? 0.075 : 0.095;
-      octa(body, Math.cos(a) * rr, Math.sin(a) * rr, 0, s, i < 4 ? cyan : cyanH, i < 4 ? 0.55 : 0.7);
+    [18, 162, 198, 342, 90, 270].forEach((d, i) => {
+      const a = d * deg, s = i < 4 ? 0.075 : 0.095;
+      octa(body, Math.cos(a) * R, Math.sin(a) * R, 0, s, i < 4 ? cyan : cyanH, i < 4 ? 0.55 : 0.7);
     });
-    // 문양 리브 (팔 겉면의 얇은 띠)
     torusArc(body, R, 0.018, 30 * deg, 150 * deg, 14, 5, bronze, 0.12, 'xy');
     torusArc(body, R, 0.018, 210 * deg, 330 * deg, 14, 5, bronze, 0.12, 'xy');
-
-    // 에너지 문 — 본체와 따로 그려 맥동을 줄 수 있게
     discXY(field, R * 0.72, 20, cyanD, 0.28, 0);
     discXY(field, R * 0.42, 16, cyan, 0.42, 0);
     discXY(field, R * 0.16, 12, cyanH, 0.55, 0);
     torusArc(field, R * 0.78, 0.018, 0, Math.PI * 2, 20, 6, cyan, 0.4, 'xy');
     torusArc(field, R * 0.52, 0.012, 0, Math.PI * 2, 16, 5, cyanH, 0.5, 'xy');
     field.light(0, 0, 0, 0.55);
-    field.light(0, 0, 0.02, 0.25);
-
-    const pack = (m) => {
-      let Rb = 0; for (let i = 0; i < m.p.length; i += 3) Rb = Math.max(Rb, Math.hypot(m.p[i], m.p[i + 1], m.p[i + 2]));
-      return { m, R: Rb, tris: m.p.length / 9 };
-    };
-    return (gateCache.v1 = { body: pack(body), field: pack(field), tint: [1.02, 0.99, 0.96] });
+    return { body: packMesh(body), field: packMesh(field), tint: [1.02, 0.99, 0.96] };
   }
-  function liveUploadMd(key, md) {
+  function buildGtCrystal() {
+    // 쓸려 나가는 날개형 팔 — 닫힌 고리가 아니라 양옆에서 넓게 휘어 나감
+    const ivory = hex('#e2d8c8'), ivory2 = hex('#c8b8a0'), bronze = hex('#c49652'), bronzeD = hex('#6a5240');
+    const cyan = hex('#8ec8dc'), cyanD = hex('#3a6a80'), cyanH = hex('#d8f2f8');
+    const body = new Mesh(), field = new Mesh();
+    const deg = Math.PI / 180;
+    // 안쪽 초승달 (문 가장자리)
+    const inner = (t) => 0.08 + 0.05 * Math.sin(t * Math.PI);
+    torusArc(body, 1.02, inner, 28 * deg, 152 * deg, 20, 8, ivory, 0, 'xy');
+    torusArc(body, 1.02, inner, 208 * deg, 332 * deg, 20, 8, ivory, 0, 'xy');
+    // 바깥으로 크게 쓸리는 날개
+    const wing = (t) => 0.07 + 0.09 * Math.sin(t * Math.PI);
+    torusArc(body, 1.48, wing, 38 * deg, 142 * deg, 22, 8, ivory, 0, 'xy');
+    torusArc(body, 1.48, wing, 218 * deg, 322 * deg, 22, 8, ivory, 0, 'xy');
+    // 더 바깥의 얇은 부유 날개 끝
+    const tip = (t) => 0.04 + 0.05 * Math.sin(t * Math.PI);
+    torusArc(body, 1.82, tip, 55 * deg, 125 * deg, 16, 6, ivory2, 0, 'xy');
+    torusArc(body, 1.82, tip, 235 * deg, 305 * deg, 16, 6, ivory2, 0, 'xy');
+    // 청동 리브
+    torusArc(body, 1.02, 0.02, 32 * deg, 148 * deg, 16, 5, bronze, 0.12, 'xy');
+    torusArc(body, 1.48, 0.018, 42 * deg, 138 * deg, 16, 5, bronze, 0.1, 'xy');
+    torusArc(body, 1.02, 0.02, 212 * deg, 328 * deg, 16, 5, bronze, 0.12, 'xy');
+    torusArc(body, 1.48, 0.018, 222 * deg, 318 * deg, 16, 5, bronze, 0.1, 'xy');
+    // 날개 끝·어깨 결정
+    const crystals = [
+      [28, 1.02, 0.08], [152, 1.02, 0.08], [208, 1.02, 0.08], [332, 1.02, 0.08],
+      [90, 1.48, 0.1], [270, 1.48, 0.1],
+      [55, 1.82, 0.07], [125, 1.82, 0.07], [235, 1.82, 0.07], [305, 1.82, 0.07],
+    ];
+    crystals.forEach(([d, rr, s], i) => {
+      const a = d * deg;
+      octa(body, Math.cos(a) * rr, Math.sin(a) * rr, 0, s, i < 4 ? cyan : cyanH, i < 4 ? 0.5 : 0.7);
+    });
+    // 어깨 부유 판
+    [[70, 85, 1.62], [95, 110, 1.62], [250, 265, 1.62], [275, 290, 1.62]].forEach(([a, b, rr]) => {
+      torusArc(body, rr, 0.032, a * deg, b * deg, 6, 5, bronzeD, 0, 'xy');
+    });
+    discXY(field, 0.78, 22, cyanD, 0.28, 0);
+    discXY(field, 0.46, 16, cyan, 0.45, 0);
+    discXY(field, 0.16, 12, cyanH, 0.58, 0);
+    torusArc(field, 0.86, 0.016, 0, Math.PI * 2, 22, 6, cyan, 0.4, 'xy');
+    field.light(0, 0, 0, 0.6);
+    return { body: packMesh(body), field: packMesh(field), tint: [1.06, 1.01, 0.94] };
+  }
+  function buildGtForge() {
+    const steel = hex('#6a7178'), steel2 = hex('#4a5158'), rust = hex('#6a4a38'), dark = hex('#222428');
+    const amber = hex('#d49a48'), haz = hex('#c9a24a'), blk = hex('#151618'), cyan = hex('#7a9aaa'), cyanD = hex('#3a4a58'), cyanH = hex('#c8d8e0');
+    const body = new Mesh(), field = new Mesh();
+    // 각진 사각 틀 (위·아래·옆 들보)
+    const W = 1.15, H = 1.05, T = 0.11;
+    body.emBox(0, H, 0, W + T, T, T, steel, 0);
+    body.emBox(0, -H, 0, W + T, T, T, steel, 0);
+    body.emBox(W, 0, 0, T, H, T, steel2, 0);
+    body.emBox(-W, 0, 0, T, H, T, steel2, 0);
+    // 모서리 보강
+    [[W, H], [W, -H], [-W, H], [-W, -H]].forEach(([x, y]) => {
+      body.emBox(x, y, 0, 0.16, 0.16, 0.12, rust, 0);
+      body.emBox(x, y, 0.08, 0.05, 0.05, 0.04, amber, 0.45);
+    });
+    // 경고 줄
+    for (let i = 0; i < 7; i++) {
+      body.emBox(-W + i * 0.38, H, 0.08, 0.12, 0.03, 0.03, i % 2 ? haz : blk, i % 2 ? 0.2 : 0);
+      body.emBox(-W + i * 0.38, -H, 0.08, 0.12, 0.03, 0.03, i % 2 ? blk : haz, i % 2 ? 0 : 0.2);
+    }
+    // 옆 타워
+    body.emBox(W + 0.22, 0.35, 0, 0.12, 0.35, 0.12, steel2, 0);
+    body.emBox(-(W + 0.22), -0.25, 0, 0.12, 0.35, 0.12, steel2, 0);
+    body.emBox(W + 0.22, 0.7, 0, 0.05, 0.05, 0.05, amber, 0.6);
+    body.light(W + 0.22, 0.74, 0, 0.14);
+    body.emBox(-(W + 0.22), 0.12, 0, 0.05, 0.05, 0.05, amber, 0.5);
+    discXY(field, 0.72, 16, cyanD, 0.25, 0);
+    discXY(field, 0.38, 12, cyan, 0.4, 0);
+    discXY(field, 0.14, 10, cyanH, 0.5, 0);
+    field.light(0, 0, 0, 0.45);
+    return { body: packMesh(body), field: packMesh(field), tint: [0.98, 0.98, 1.0] };
+  }
+  function buildGtVeil() {
+    const flesh = hex('#6a3a48'), flesh2 = hex('#4a2a38'), chitin = hex('#3a2430'), vein = hex('#8a4060');
+    const glow = hex('#c06090'), glowH = hex('#e8a0c0'), deep = hex('#3a1830');
+    const body = new Mesh(), field = new Mesh();
+    const deg = Math.PI / 180;
+    const rib = (t) => 0.10 + 0.07 * Math.sin(t * Math.PI * 3);
+    torusArc(body, 1.15, rib, 22 * deg, 158 * deg, 20, 8, flesh, 0, 'xy');
+    torusArc(body, 1.15, rib, 202 * deg, 338 * deg, 20, 8, flesh, 0, 'xy');
+    const inner = (t) => 0.05 + 0.03 * Math.sin(t * Math.PI * 4);
+    torusArc(body, 0.98, inner, 24 * deg, 156 * deg, 16, 6, vein, 0.15, 'xy');
+    torusArc(body, 0.98, inner, 204 * deg, 336 * deg, 16, 6, vein, 0.15, 'xy');
+    // 가시·결절
+    [30, 90, 150, 210, 270, 330].forEach((d, i) => {
+      const a = d * deg, rr = 1.15;
+      octa(body, Math.cos(a) * rr, Math.sin(a) * rr, 0, i % 2 ? 0.09 : 0.07, i % 2 ? glowH : glow, 0.55);
+    });
+    // 바깥 힘줄
+    torusArc(body, 1.38, 0.035, 50 * deg, 130 * deg, 12, 5, chitin, 0, 'xy');
+    torusArc(body, 1.38, 0.035, 230 * deg, 310 * deg, 12, 5, chitin, 0, 'xy');
+    discXY(field, 0.78, 20, deep, 0.32, 0);
+    discXY(field, 0.44, 14, glow, 0.42, 0);
+    discXY(field, 0.16, 10, glowH, 0.55, 0);
+    torusArc(field, 0.82, 0.02, 0, Math.PI * 2, 18, 5, vein, 0.4, 'xy');
+    field.light(0, 0, 0, 0.55);
+    return { body: packMesh(body), field: packMesh(field), tint: [1.04, 0.92, 1.02] };
+  }
+
+    function liveUploadMd(key, md) {
     if (L3.buf[key]) return L3.buf[key];
     const gl = L3.gl, m = md.m;
     const mk = (arr) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); return b; };
@@ -976,7 +1175,7 @@ vec3 c=vk>0.5?vec3(1.0,0.84,0.55):vec3(0.55,0.82,1.0);gl_FragColor=vec4(c*a+vec3
   function reduced3d() { try { return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
   function drawStation3D(c, x, y, opts) {
     opts = opts || {};
-    const st = stationMeshes(opts.scale || 2, opts.faction || 'aurel');
+    const st = stationMeshes(opts.scale || 2, opts.faction || 'aurel', opts.style || 'frontier');
     const spin = reduced3d() ? 0 : (opts.t || 0) * 0.18;
     const door = opts.door || 0;
     return drawStruct(c, x, y, [
@@ -991,11 +1190,11 @@ vec3 c=vk>0.5?vec3(1.0,0.84,0.55):vec3(0.55,0.82,1.0);gl_FragColor=vec4(c*a+vec3
   }
   function drawGate3D(c, x, y, opts) {
     opts = opts || {};
-    const g = gateMeshes();
+    const g = gateMeshes(opts.style || 'frontier');
     const reduce = reduced3d();
     return drawStruct(c, x, y, [
-      { key: 'gtB:v1', md: g.body, spinY: 0, tint: g.tint },
-      { key: 'gtF:v1', md: g.field, spinY: 0, tint: [1.02, 1.04, 1.08] },
+      { key: 'gtB:' + (opts.style || 'frontier'), md: g.body, spinY: 0, tint: g.tint },
+      { key: 'gtF:' + (opts.style || 'frontier'), md: g.field, spinY: 0, tint: [1.02, 1.04, 1.08] },
     ], Object.assign({}, opts, { tint: g.tint, after: (ctx, px, py, sz, o) => {
       // 정면일수록 문 빛무리를 조금 더. 옆에서 보면 가늘게.
       const pitch = o.camPitch == null ? Math.PI / 2 : o.camPitch;

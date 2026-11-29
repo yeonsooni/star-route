@@ -58,6 +58,7 @@
     G.addItem(s, G.START_STATION, 'm_miner1', 1);
     G.addItem(s, G.START_STATION, 'm_pulse_s', 1);
     G.initMarket(s);
+    if (G.initExploreNew) G.initExploreNew(s);
     G.log(s, `${s.pilot} 님, 성간 개척 일지에 오신 것을 환영합니다.`, 'good');
     return s;
   };
@@ -724,6 +725,7 @@
     skills: { name: '스킬', desc: '스킬을 훈련하면 더 좋은 함선과 장비를 쓸 수 있어요.' },
     map: { name: '항성도', desc: '우주 지도예요. 목적지를 정하면 자동 항행을 할 수 있어요.' },
     log: { name: '항해일지', desc: '지금까지 있었던 일을 볼 수 있어요.' },
+    journal: { name: '탐사 일지', desc: '발견한 성계, 표지, 해적 문장을 모아 둡니다.' },
     industry: { name: '산업', desc: '광석을 정제하고 설계도로 물건을 만들 수 있어요.' },
   };
   G.isUnlocked = (s, f) => f === 'station' || f === 'settings' || !s.unlocked || !G.FEATURES[f] || !!s.unlocked[f];
@@ -747,6 +749,7 @@
     if (!s.tut) s.tut = { step: G.TUT.length, done: true, entered: G.TUT.length };
     if (s.stats && s.stats.sold == null) s.stats.sold = 0;
     if (!s.courses) s.courses = {}; if (s.course === undefined) s.course = null;
+    if (G.migrateExplore) G.migrateExplore(s);
     return s;
   };
 
@@ -788,7 +791,7 @@
   G.tutFinish = (s, reward) => {
     s.tut.done = true; s.tut.step = G.TUT.length; s.tut.skipped = false;
     if (reward) { s.credits += 50000; G.log(s, '튜토리얼 완료! 보상 50,000 LM', 'good'); }
-    ['market', 'agents', 'fitting', 'hangar', 'skills', 'map', 'log'].forEach(f => G.unlockFeature(s, f));
+    ['market', 'agents', 'fitting', 'hangar', 'skills', 'map', 'log', 'journal'].forEach(f => G.unlockFeature(s, f));
   };
   G.tutSkip = (s) => { s.tut.done = true; s.tut.skipped = true; s.tut.step = G.TUT.length; G.unlockAll(s, true); G.log(s, '튜토리얼을 건너뛰었어요. 모든 기능이 열렸어요.'); };
   G.tutRestart = (s) => { s.tut = { step: 0, done: false, entered: -1 }; };

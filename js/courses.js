@@ -145,12 +145,12 @@
       { id: 'wait', manual: true, info: (c) => ({ title: '훈련 대기열', text: c.train ? `훈련 보고입니다. "${c.train.name} ${c.train.lvl}" 훈련 중, 남은 시간 ${c.train.left}. 대기열에 여러 개를 넣어 두시면 차례로 훈련됩니다.` : '훈련 대기열이 비어 있습니다.', hl: '#main .grid2 > div:first-child', next: '확인' }) },
       done(() => '스킬 과정을 마쳤습니다. 요약: 교본 구입 → 훈련 등록 → 대기열은 꺼 두셔도 진행.'),
     ] },
-    { id: 'explore', name: '탐험 · 워프 · 성계도', icon: '🔭', desc: '항성도와 보안 색, 목적지 · 자동 항행, 성계도의 "?" 행성, 신호 탐사.', when: '기지에서 항성도를 처음 열 때', steps: [
+    { id: 'explore', name: '탐험 · 워프 · 성계도', icon: '🔭', desc: '항성도와 보안 색, 아직 가지 않은 미지 영역, 목적지 · 자동 항행, 성계도의 미확인 신호, 신호 탐사.', when: '기지에서 항성도를 처음 열 때', steps: [
       intro('탐험 과정', '함장님, 탐험 교육을 시작하겠습니다. 항성도로 다른 성계를 고르고, 자동 항행으로 관문을 지나고, 성계도에서 탐사할 곳을 찾는 법을 보고드리겠습니다.'),
       openPage('map', '항성도', '성단 전체 지도입니다.'),
-      { id: 'sec', manual: true, info: () => ({ title: '보안 등급', text: '항성도 보고입니다. 점 하나가 성계이고, 색은 보안 등급입니다. 파랑·초록은 안전, 노랑은 저보안(해적·관문 매복), 빨강은 무법 지역입니다. 선은 관문으로 이어진 길입니다.', hl: '#mapcv', next: '확인' }) },
+      { id: 'sec', manual: true, info: () => ({ title: '보안 등급', text: '항성도 보고입니다. 점 하나가 성계이고, 색은 보안 등급입니다. 아직 점프해 보지 않은 이웃은 "미지 영역"으로만 보입니다. 파랑·초록은 안전, 노랑은 저보안(해적·관문 매복), 빨강은 무법 지역입니다. 관문을 지나야 성계가 열립니다.', hl: '#mapcv', next: '확인' }) },
       { id: 'dest', enter: (s, st, ui) => { if (ui && (!ui.mapSel || ui.mapSel === s.loc.sys)) { const L = (G.systems[s.loc.sys].links || []).slice().sort((a, b) => G.systems[b].sec - G.systems[a].sec); if (L.length) ui.mapSel = L[0]; } }, check: (s) => !!s.dest,
-        info: (c) => needDock(c) || (c.ui.page !== 'map' ? { text: `${c.MENU} [항성도]를 눌러 주십시오.`, t: c.pg('map') } : { text: `${c.mapSel ? `가까운 "${c.mapSel}" 성계를 골라 두었습니다. 지도에서 다른 성계를 누르셔도 됩니다. ` : '지도에서 성계를 눌러 주십시오. '}[목적지(안전)]을 눌러 주십시오. 안전 경로는 고보안 성계로만 이어집니다.`, t: ['#main [data-a=setDest][data-safe="1"]'] }) },
+        info: (c) => needDock(c) || (c.ui.page !== 'map' ? { text: `${c.MENU} [항성도]를 눌러 주십시오.`, t: c.pg('map') } : { text: `${c.mapSel ? `가까운 "${c.mapSel}"을(를) 골라 두었습니다. 지도에서 다른 성계를 누르셔도 됩니다. ` : '지도에서 성계를 눌러 주십시오. '}[목적지(안전)]을 눌러 주십시오. 아직 가지 않은 곳은 미지 영역으로 보입니다. 안전 경로는 고보안 성계로만 이어집니다.`, t: ['#main [data-a=setDest][data-safe="1"]'] }) },
       { id: 'auto', manual: true, info: (c) => ({ title: '자동 항행', text: `목적지 설정 완료입니다${c.dest ? ` (${c.dest})` : ''}. 출항하시면 모듈 줄 오른쪽에 [자동 항행]이 생깁니다. 누르시면 관문까지 워프하고 점프를 반복합니다. 저보안 관문에는 매복이 있을 수 있으니 경로를 확인하십시오.`, next: '확인' }) },
       { id: 'sysmap', manual: true, info: () => ({ title: '성계도', text: '성계도 안내입니다. 우주에서 위쪽 [성계도]를 누르시면 이 성계의 행성·소행성대·관문이 보입니다. "?" 표시 행성은 아직 탐사하지 않은 곳이며, 가 보시면 탐사 보고가 올라옵니다.', next: '확인' }) },
       { id: 'scan', manual: true, info: () => ({ title: '신호 탐사', text: '신호 탐사 안내입니다. 탐사 탐침 장비를 다시면 모듈 줄에서 스캐너를 열 수 있습니다. 신호 강도를 100%까지 올리면 유적·데이터 저장고로 워프하여 해독할 수 있습니다.', next: '확인' }) },
