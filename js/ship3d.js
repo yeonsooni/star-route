@@ -570,7 +570,7 @@ vec3 c=vk>0.5?vec3(1.0,0.84,0.55):vec3(0.55,0.82,1.0);gl_FragColor=vec4(c*a+vec3
     const gp = [], gr = [], gk = []; m.glow.forEach(g => { gp.push(g[0], g[1], g[2]); gr.push(g[3]); gk.push(g[4] ? 1 : 0); });
     return (L3.buf[type] = { p: mk(m.p), n: mk(m.n), c: mk(m.c), e: mk(m.e), gp: mk(gp), gr: mk(gr), gk: mk(gk), count: m.p.length / 3, gcount: m.glow.length, R: md.R });
   }
-  // c 위에 (x,y) 크기는 opts.size(px). yaw=0 이면 뱃머리가 +X(오른쪽). mode 'top'|'chase'.
+  // c 위에 (x,y) 크기는 opts.size(px). yaw=0 이면 뱃머리가 +X(오른쪽). mode 'top'|'chase'|'orbit'.
   function drawLive(c, x, y, type, opts) {
     opts = opts || {};
     if (!liveInit()) return false;
@@ -590,6 +590,16 @@ vec3 c=vk>0.5?vec3(1.0,0.84,0.55):vec3(0.55,0.82,1.0);gl_FragColor=vec4(c*a+vec3
     if (mode === 'chase') {
       // 뒤·약간 위에서 봄. 뱃머리가 화면 위(+Y)를 향하도록 맞춤.
       Mx = M4.mul(M4.tr(0, -u.R * 0.08, -dist), M4.mul(M4.rx(0.42), M4.mul(M4.rz(-bank), M4.ry(Math.PI))));
+    } else if (mode === 'orbit') {
+      // 우주 화면 카메라의 yaw/pitch 로 봄. 모델 +Z 뱃머리, +Y 위.
+      const pitch = opts.camPitch == null ? Math.PI / 2 : opts.camPitch;
+      const cyaw = opts.camYaw || 0;
+      const ct = Math.cos(pitch), st = Math.sin(pitch);
+      const sf = Math.sin(cyaw), cf = Math.cos(cyaw);
+      const ex = dist * ct * sf, ey = dist * ct * cf, ez = dist * st;
+      const upx = st * sf, upy = st * cf, upz = -ct; // 2D 화면 '아래' — 그린 뒤 Y를 뒤집음
+      const world = M4.mul(M4.rz(Math.PI / 2 + yaw), M4.mul(M4.rx(Math.PI / 2), M4.rz(-bank)));
+      Mx = M4.mul(M4.lookAt(ex, ey, ez, 0, 0, 0, upx, upy, upz), world);
     } else {
       const tilt = 0.36;
       Mx = M4.mul(M4.tr(0, 0, -dist), M4.mul(M4.rx(-Math.PI / 2 + tilt), M4.mul(M4.ry(Math.PI / 2 + yaw), M4.rz(-bank))));
@@ -623,6 +633,7 @@ vec3 c=vk>0.5?vec3(1.0,0.84,0.55):vec3(0.55,0.82,1.0);gl_FragColor=vec4(c*a+vec3
     gl.uniform1f(gl.getUniformLocation(L3.P2, 'S'), res * 7.5); gl.uniform1f(gl.getUniformLocation(L3.P2, 'T'), opts.t || 0);
     gl.drawArrays(gl.POINTS, 0, u.gcount); gl.depthMask(true);
     c.save(); c.translate(x, y); c.globalAlpha = alpha;
+    if (mode === 'orbit') c.scale(1, -1); // lookAt은 Y-위, 우주 화면은 Y-아래
     if (mode === 'chase') { /* 이미 뒤시점으로 그림 */ }
     c.drawImage(L3.cv, -size / 2, -size / 2, size, size);
     c.restore();

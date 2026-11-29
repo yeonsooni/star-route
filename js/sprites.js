@@ -112,10 +112,11 @@
     const lang = Art.lightAng || 0;
     const tint = NPC_TINT[kind] || NPC_TINT.player;
     const thrust = Art.thrust == null ? 0.3 : Art.thrust;
+    const trailA = Art.trailAng != null ? Art.trailAng : a;
     c.save(); c.translate(x, y); c.globalAlpha = alpha == null ? 1 : alpha;
-    c.rotate(a); drawTrail(c, L, kind, t, thrust); c.rotate(-a);
+    c.rotate(trailA); drawTrail(c, L, kind, t, thrust); c.rotate(-trailA);
     if (hull && G.Ship3D && G.Ship3D.KIND[hull] && G.Ship3D.drawLive
-      && G.Ship3D.drawLive(c, 0, 0, hull, { yaw: a, bank, mode, size: L, alpha: 1, lightAng: lang, tint, t })) { c.restore(); return; }
+      && G.Ship3D.drawLive(c, 0, 0, hull, { yaw: a, bank, mode, size: L, alpha: 1, lightAng: lang, tint, t, camPitch: Art.camPitch, camYaw: Art.camYaw })) { c.restore(); return; }
     // WebGL이 없을 때만 예전 스프라이트
     c.rotate(a); drawEngine(c, L, kind, t); c.rotate(-a);
     if (hull && G.Ship3D && G.Ship3D.KIND[hull] && G.Ship3D.drawSprite && G.Ship3D.drawSprite(c, 0, 0, a, L / 52, hull, 1)) { c.restore(); return; }

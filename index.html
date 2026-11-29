@@ -31,7 +31,7 @@
       <aside id="overview" class="lpanel"></aside>
       <div id="slog"></div>
       <div id="hud"></div>
-      <div id="mobtools" class="mobonly"><button class="sm" id="mobMove" data-a="moveMode" title="누른 뒤 화면을 톡 누르면 그곳으로 이동">이동</button><button class="sm" data-a="recenter" title="내 함선을 가운데로">가운데</button><button class="sm" id="mobHud" data-a="hudToggle">접기</button></div>
+      <div id="mobtools"><button class="sm mobonly" id="mobMove" data-a="moveMode" title="누른 뒤 화면을 톡 누르면 그곳으로 이동">이동</button><button class="sm" data-a="recenter" title="내 함선을 가운데로 (C)">가운데</button><button class="sm mobonly" id="mobHud" data-a="hudToggle">접기</button></div>
       <div id="warpov" hidden></div>
       <div id="fade"></div><div id="flash"></div>
       <div id="objective"></div>
@@ -50,6 +50,7 @@
 <script src="js/art.js"></script>
 <script src="js/sprites.js"></script>
 <script src="js/ship3d.js"></script>
+<script src="js/cam3d.js"></script>
 <script src="js/ui.js"></script>
 <script>
 // 오프라인 사용(앱처럼 설치) — 인터넷 주소(https)에서 열 때만 켜져요. 파일로 열면(file://) 아무 일도 안 해요.
