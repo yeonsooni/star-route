@@ -153,20 +153,33 @@
   };
 
   // ---- 함교 신호음 (WebAudio, 설정에서 끔) ----
-  let ac = null;
+  let ac = null, audioUnlocked = false;
   // v7: 아이폰은 첫 터치 뒤에만 소리를 낼 수 있어서, 첫 터치 때 소리 장치를 깨워 둬요
-  if (typeof document !== 'undefined') { const unlock = () => { try { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; ac = ac || new AC(); if (ac.state === 'suspended') ac.resume(); const b = ac.createBuffer(1, 1, 22050); const s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(0); } catch (e) { /* 무시 */ } ['touchend', 'pointerdown', 'keydown'].forEach(k => document.removeEventListener(k, unlock, true)); };
+  Art.getAC = () => ac;
+  Art.audioUnlocked = () => audioUnlocked;
+  Art.ensureAC = () => {
+    if (typeof window === 'undefined' || !(window.AudioContext || window.webkitAudioContext)) return null;
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') { try { ac.resume(); } catch (e) { /* 제스처 필요할 수 있음 */ } }
+    return ac;
+  };
+  if (typeof document !== 'undefined') { const unlock = () => { try { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; ac = ac || new AC(); if (ac.state === 'suspended') ac.resume(); const b = ac.createBuffer(1, 1, 22050); const s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(0); audioUnlocked = true; if (G.Music && G.Music.onUnlock) G.Music.onUnlock(); } catch (e) { /* 무시 */ } ['touchend', 'pointerdown', 'keydown'].forEach(k => document.removeEventListener(k, unlock, true)); };
     ['touchend', 'pointerdown', 'keydown'].forEach(k => document.addEventListener(k, unlock, true)); }
   Art.beep = (kind) => {
     try {
-      const S = G.state && G.state(); if (S && S.settings && S.settings.sound === false) return;
+      const S = G.state && G.state();
+      const sfxOn = (G.Music && typeof G.Music.sfxLevel === 'function') ? G.Music.sfxLevel() > 0 : !(S && S.settings && S.settings.sound === false);
+      if (!sfxOn) return;
       if (typeof window === 'undefined' || !(window.AudioContext || window.webkitAudioContext)) return;
       ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+      const mul = (G.Music && typeof G.Music.sfxLevel === 'function') ? G.Music.sfxLevel() : 1;
+      const dest = (G.Music && G.Music.live && G.Music.live() && G.Music.live().sfxIn) ? G.Music.live().sfxIn() : ac.destination;
       const seq = { click: [[1180, 0.05]], ok: [[880, 0.06], [1320, 0.07]], alert: [[520, 0.12], [390, 0.16]], crew: [[990, 0.05], [1480, 0.05], [1240, 0.07]], warp: [[220, 0.5]], dock: [[660, 0.08], [440, 0.12]] }[kind] || [[1000, 0.05]];
       let t0 = ac.currentTime;
       seq.forEach(([f, d]) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = kind === 'warp' ? 'sawtooth' : 'sine'; o.frequency.setValueAtTime(f, t0); if (kind === 'warp') o.frequency.exponentialRampToValueAtTime(880, t0 + d);
-        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(kind === 'warp' ? 0.05 : 0.08, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
-        o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0 + d + 0.02); t0 += d * 0.9; });
+        const peak = (kind === 'warp' ? 0.05 : 0.08) * mul;
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(peak, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+        o.connect(g); g.connect(dest); o.start(t0); o.stop(t0 + d + 0.02); t0 += d * 0.9; });
     } catch (e) { /* 소리 실패는 무시 */ }
   };
 })(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));

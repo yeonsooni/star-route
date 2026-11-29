@@ -664,3 +664,9 @@ body.dockcine #main > .row{opacity:0;pointer-events:none;transition:none}
 .embcard{display:flex;gap:10px;align-items:center;padding:6px 0}
 .embcard .emb{flex:none;width:64px;height:64px;background:#100e0c;border:1px solid var(--line)}
 .embcard .emb svg{display:block}
+
+/* v18.4: 설정 음량 */
+.volrow{margin:4px 0 8px}
+.volrow label{display:flex;align-items:center;gap:10px;color:var(--peach);font-size:13px}
+input.vol{width:160px;padding:0;border:0;background:transparent;accent-color:var(--o)}
+.voln{min-width:2.6em;color:var(--peach);opacity:.8;font-variant-numeric:tabular-nums}

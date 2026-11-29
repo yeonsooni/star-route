@@ -549,7 +549,14 @@
       <div class="sub small" style="margin-bottom:8px;line-height:1.6">받는 쪽: 링크·짧은 코드·예전 긴 코드 무엇이든 이 칸에 붙여넣고 <b>코드로 불러오기</b>. (예전 방식인 긴 저장 코드와 파일도 그대로 돼요)</div>
       <textarea id="codebox" class="codebox" rows="3" placeholder="여기에 이어하기 링크나 코드를 붙여넣으세요" spellcheck="false" autocomplete="off"></textarea>
       <div class="row" style="margin-top:6px"><button data-a="copyCode">긴 저장 코드 복사</button><button data-a="pasteCode">코드로 불러오기</button><button data-a="shareFile">파일로 공유·저장</button></div>
-      <h3 style="margin-top:18px">함교 신호음</h3><div class="row"><button data-a="toggleSound" class="${S.settings && S.settings.sound === false ? '' : 'pri'}">${S.settings && S.settings.sound === false ? '신호음 꺼짐 — 켜기' : '신호음 켜짐 — 끄기'}</button></div>
+      <h3 style="margin-top:18px">소리</h3>
+      ${(() => { const au = (G.Music && G.Music.pref) ? G.Music.pref() : { music: true, musicVol: 0.55, sfx: !(S.settings && S.settings.sound === false), sfxVol: 0.8 };
+        return `<div class="sub small" style="margin-bottom:8px;line-height:1.6">배경음악과 신호음은 이 기기에서 실시간으로 만듭니다. 외부 음원 파일은 쓰지 않으며, 화면을 처음 누른 뒤에 재생됩니다. 다른 탭으로 나가면 잠시 멈춥니다.</div>
+      <div class="row" style="margin-bottom:8px"><button data-a="toggleMusic" class="${au.music ? 'pri' : ''}">${au.music ? '음악 켜짐 — 끄기' : '음악 꺼짐 — 켜기'}</button></div>
+      <div class="volrow"><label>음악 음량 <input class="vol" type="range" min="0" max="100" step="1" value="${Math.round(au.musicVol * 100)}" data-a="musicVol" ${au.music ? '' : 'disabled'}><span class="voln">${Math.round(au.musicVol * 100)}%</span></label></div>
+      <div class="row" style="margin:10px 0 8px"><button data-a="toggleSound" class="${au.sfx ? 'pri' : ''}">${au.sfx ? '신호음 켜짐 — 끄기' : '신호음 꺼짐 — 켜기'}</button></div>
+      <div class="volrow"><label>신호음 음량 <input class="vol" type="range" min="0" max="100" step="1" value="${Math.round(au.sfxVol * 100)}" data-a="sfxVol" ${au.sfx ? '' : 'disabled'}><span class="voln">${Math.round(au.sfxVol * 100)}%</span></label></div>`;
+      })()}
       <h3 style="margin-top:18px">튜토리얼</h3><div class="row">${S.tut && !S.tut.done ? '<button data-a="tutSkip">튜토리얼 건너뛰기</button>' : '<button class="pri" data-a="tutRestart">튜토리얼 다시 보기</button>'}<button data-a="storyReplay">시놉시스 다시 보기</button></div>
       <div class="row" style="margin-top:16px"><button class="danger" data-a="newGame">새 게임 시작 (현재 진행 삭제)</button></div></div>
       <div class="card"><h3>함장 기록 — ${esc(S.pilot)}</h3><div class="kv"><span>격파한 해적</span><span>${G.fmt(st.kills)}척</span><span>채굴량</span><span>${G.fmt(st.mined)}㎥</span><span>완료한 임무</span><span>${st.missions}건</span><span>탐험 사이트</span><span>${st.sites}곳</span><span>잃은 함선</span><span>${st.lost}척</span><span>보유 함선</span><span>${Object.keys(S.ships).length}척</span><span>훈련한 스킬 레벨</span><span>${Object.values(S.skills).reduce((a, b) => a + b, 0)}</span></div></div></div>
@@ -1276,7 +1283,10 @@
   // ---- 행동 ----
   const rangeVal = () => { const el = $('#rangeSel'); UI.range = el ? Number(el.value) : 2500; return UI.range; };
   const A = {
-    toggleSound: () => { S.settings = S.settings || {}; S.settings.sound = S.settings.sound === false; save(); refresh(); if (S.settings.sound) G.Art.beep('ok'); },
+    toggleSound: () => { S.settings = S.settings || {}; const on = !(G.Music && G.Music.pref ? G.Music.pref().sfx : S.settings.sound !== false); S.settings.sound = on; if (G.Music) G.Music.setPref({ sfx: on }); save(); refresh(); if (on && G.Art.beep) G.Art.beep('ok'); },
+    toggleMusic: () => { if (!G.Music) return; const on = !G.Music.pref().music; G.Music.setPref({ music: on }); S.settings = S.settings || {}; S.settings.music = on; save(); refresh(); if (on && G.Art.beep) G.Art.beep('ok'); },
+    musicVol: () => {},
+    sfxVol: () => {},
     openSysMap: () => { UI.modal = 'sysmap'; openModal(''); rerenderModal(); },
     smWarp: (d) => { closeModal(); const info = SP && G.celInfo(SP, d.id); if ((d.kind === 'gate') || (info && info.kind === 'gate')) A.gateTravel(d); else A.warp(d); },
     crewPick: (d) => { const c = UI.crew; UI.crew = null; $('#crew').hidden = true; if (c && c.opts[d.i] && c.opts[d.i].fn) c.opts[d.i].fn(); G.Art.beep('ok'); },
@@ -1386,7 +1396,7 @@
     if (a === 'smClick') { const r = t.getBoundingClientRect(); const mx = (ev.clientX - r.left) * t.width / r.width, my = (ev.clientY - r.top) * t.height / r.height; const h = (t._hits || []).find(o => (o.x - mx) ** 2 + (o.y - my) ** 2 < 400); if (h && h.id !== SP.cel) A.smWarp({ id: h.id }); return; }
     if (a === 'mapClick') { const r = t.getBoundingClientRect(); const id = t._hit && t._hit((ev.clientX - r.left) * t.width / r.width, (ev.clientY - r.top) * t.height / r.height); if (id) { UI.mapSel = id; if (UI.modal === 'map') rerenderModal(); else renderMain(); } return; }
     if (a === 'scanClick') { const r = t.getBoundingClientRect(); const p = t._toAU((ev.clientX - r.left) * t.width / r.width, (ev.clientY - r.top) * t.height / r.height); UI.probe.x = p.x; UI.probe.y = p.y; drawScanner(); return; }
-    if (A[a]) { if (!['crewPick', 'evPick', 'sel', 'mod'].includes(a)) G.Art.beep('click'); A[a](t.dataset, t, ev); }
+    if (A[a]) { if (!['crewPick', 'evPick', 'sel', 'mod', 'musicVol', 'sfxVol'].includes(a)) G.Art.beep('click'); A[a](t.dataset, t, ev); }
   }
   document.addEventListener('pointerdown', (ev) => { if (ev.target.id === 'rangeSel') UI.selFocus = performance.now(); if (ev.button !== 0) return; const t = ev.target.closest('[data-a]'); if (!t || t.disabled || !FAST(t) || t.tagName === 'SELECT') return;
     if (ev.pointerType === 'touch' && sheetDragOK() && t.closest('#overview .sheetbar, #overview .ovsum')) { UI.sheetTap = t; return; } // 끌기 손잡이 위: 손을 뗄 때 '톡'인지 '끌기'인지 보고 처리
@@ -1395,6 +1405,13 @@
   document.addEventListener('input', (ev) => {
     if (ev.target.id === 'mksearch') { UI.mkSearch = ev.target.value.trim(); renderMain(); }
     if (ev.target.id === 'mkq') { UI.mkQty = Math.max(1, Math.floor(Number(ev.target.value) || 1)); const q = $('#mkquote'); if (q) q.textContent = quoteText(UI.mkItem, UI.mkQty); }
+    const a = ev.target && ev.target.dataset && ev.target.dataset.a;
+    if ((a === 'musicVol' || a === 'sfxVol') && G.Music) {
+      const v = Math.max(0, Math.min(1, Number(ev.target.value) / 100));
+      G.Music.setPref(a === 'musicVol' ? { musicVol: v } : { sfxVol: v });
+      const n = ev.target.parentElement && ev.target.parentElement.querySelector('.voln');
+      if (n) n.textContent = Math.round(v * 100) + '%';
+    }
   });
   document.addEventListener('change', (ev) => { if (ev.target.id === 'rangeSel') { UI.range = Number(ev.target.value); ev.target.blur(); } });
   const cv = $('#cv');
@@ -1811,6 +1828,7 @@
           if (S.loc.docked && UI.page === 'settings' && (!UI.xfer || Date.now() - UI.xfer.t > 8000)) prepXfer();
         }
         tSave += dt; if (tSave > 15) { tSave = 0; if (SP) G.saveHp(SP); save(); }
+        if (G.Music && G.Music.sync) G.Music.sync(S, SP);
       }
     } catch (e) { console.error(e); }
     requestAnimationFrame(frame);
