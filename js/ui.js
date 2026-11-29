@@ -642,29 +642,162 @@
   const TUN_N = 220;
   const tunnel = Array.from({ length: TUN_N }, () => ({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, z: Math.random() }));
   let lastDraw = performance.now(), lastFlash = '', lastFade = '', lastSheetH = 0, lastSheetAt = 0;
-  function drawTunnel(c, W, H, cx, cy, v, alpha, dt) {
+  function drawTunnel(c, W, H, cx, cy, v, alpha, dt, prism) {
     const n = (W <= 500 ? 140 : TUN_N);
     const f = Math.max(W, H) * 0.35; const tail = 0.04 + v * 0.35;
     c.save(); c.globalAlpha = alpha;
-    const g = c.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.6);
-    g.addColorStop(0, `rgba(255,250,240,${0.45 * v})`); g.addColorStop(0.12, `rgba(180,200,255,${0.18 * v})`); g.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    if (prism) {
+      const g = c.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.72);
+      g.addColorStop(0, `rgba(255,252,245,${0.58 * v})`);
+      g.addColorStop(0.07, `rgba(190,150,255,${0.18 * v})`);
+      g.addColorStop(0.18, `rgba(70,150,255,${0.11 * v})`);
+      g.addColorStop(0.36, `rgba(70,210,130,${0.06 * v})`);
+      g.addColorStop(0.55, `rgba(230,120,50,${0.04 * v})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+    } else {
+      const g = c.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.6);
+      g.addColorStop(0, `rgba(255,250,240,${0.45 * v})`); g.addColorStop(0.12, `rgba(180,200,255,${0.18 * v})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+    }
     const cr = 255, cg = (235 + 20 * v) | 0, cb = (220 + 35 * v) | 0;
-    // 줄기를 굵기 두 묶음으로 한 번에 그림 (프레임마다 stroke 수백 번 하지 않음)
-    for (let pass = 0; pass < 2; pass++) {
-      c.beginPath(); c.strokeStyle = `rgba(${cr},${cg},${cb},${pass ? 0.85 : 0.35})`; c.lineWidth = pass ? 1.4 : 2.6;
+    if (!prism) {
+      for (let pass = 0; pass < 2; pass++) {
+        c.beginPath(); c.strokeStyle = `rgba(${cr},${cg},${cb},${pass ? 0.85 : 0.35})`; c.lineWidth = pass ? 1.4 : 2.6;
+        for (let i = 0; i < n; i++) {
+          const st = tunnel[i];
+          if (pass === 0) {
+            st.z -= (0.08 + v * 1.9) * dt;
+            if (st.z <= 0.02) { st.x = Math.random() * 2 - 1; st.y = Math.random() * 2 - 1; st.z = 1; }
+          }
+          const far = st.z < 0.45; if ((pass === 1) !== far) continue;
+          const x1 = cx + st.x / st.z * f * 0.3, y1 = cy + st.y / st.z * f * 0.3;
+          const z2 = Math.min(1.2, st.z + tail), x2 = cx + st.x / z2 * f * 0.3, y2 = cy + st.y / z2 * f * 0.3;
+          c.moveTo(x2, y2); c.lineTo(x1, y1);
+        }
+        c.stroke();
+      }
+    } else {
+      const groups = PRISM.map(() => [[], []]);
       for (let i = 0; i < n; i++) {
         const st = tunnel[i];
-        if (pass === 0) {
-          st.z -= (0.08 + v * 1.9) * dt;
-          if (st.z <= 0.02) { st.x = Math.random() * 2 - 1; st.y = Math.random() * 2 - 1; st.z = 1; }
-        }
-        const far = st.z < 0.45; if ((pass === 1) !== far) continue;
+        st.z -= (0.08 + v * 1.9) * dt;
+        if (st.z <= 0.02) { st.x = Math.random() * 2 - 1; st.y = Math.random() * 2 - 1; st.z = 1; }
+        const ang = Math.atan2(st.y, st.x);
+        const ci = ((Math.floor((ang / (Math.PI * 2) + 1) * 6) % 6) + 6) % 6;
+        const far = st.z < 0.45;
         const x1 = cx + st.x / st.z * f * 0.3, y1 = cy + st.y / st.z * f * 0.3;
         const z2 = Math.min(1.2, st.z + tail), x2 = cx + st.x / z2 * f * 0.3, y2 = cy + st.y / z2 * f * 0.3;
-        c.moveTo(x2, y2); c.lineTo(x1, y1);
+        groups[ci][far ? 1 : 0].push(x2, y2, x1, y1);
       }
+      c.globalCompositeOperation = 'lighter';
+      for (let ci = 0; ci < 6; ci++) {
+        const col = PRISM[ci];
+        for (let pass = 0; pass < 2; pass++) {
+          const segs = groups[ci][pass]; if (!segs.length) continue;
+          c.beginPath();
+          c.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},${pass ? 0.92 : 0.40})`;
+          c.lineWidth = pass ? 2.2 : 4.4;
+          for (let k = 0; k < segs.length; k += 4) { c.moveTo(segs[k], segs[k + 1]); c.lineTo(segs[k + 2], segs[k + 3]); }
+          c.stroke();
+        }
+      }
+    }
+    c.restore();
+  }
+  // 관문 빛기둥: 하얀 줄기 둘레에 무지개 띠가 흐르고, 바깥은 부드럽게 번짐. 원작 그림은 쓰지 않음.
+  const PRISM = [[220, 48, 62], [230, 120, 36], [240, 210, 70], [56, 190, 110], [50, 130, 230], [150, 80, 230]];
+  function fillCone(c, x0, y0, x1, y1, w0, w1) {
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1;
+    const px = -dy / L, py = dx / L;
+    c.beginPath();
+    c.moveTo(x0 + px * w0, y0 + py * w0); c.lineTo(x1 + px * w1, y1 + py * w1);
+    c.lineTo(x1 - px * w1, y1 - py * w1); c.lineTo(x0 - px * w0, y0 - py * w0);
+    c.closePath(); c.fill();
+  }
+  function drawPrismBeam(c, W, H, nearX, nearY, farX, farY, flux, T, reach, mob) {
+    const dx = farX - nearX, dy = farY - nearY, L = Math.hypot(dx, dy) || 1;
+    if (L < 8 || flux < 0.04) return;
+    const ux = dx / L, uy = dy / L, px = -uy, py = ux;
+    const fx = nearX + dx * reach, fy = nearY + dy * reach;
+    const m = Math.min(W, H);
+    const span = Math.hypot(fx - nearX, fy - nearY);
+    const nearScale = Math.max(0.5, Math.min(1, span / (m * 0.52)));
+    const w0 = m * (mob ? 0.24 : 0.36) * (0.72 + 0.38 * flux) * nearScale;
+    const w1 = m * (mob ? 0.065 : 0.10) * (0.72 + 0.38 * flux) * nearScale;
+    const wave = reducedMotion() ? 0 : 1;
+    c.save(); c.globalCompositeOperation = 'lighter';
+    // 바깥 번짐: 부드러운 무지개 원뿔 (하얗게 날리지 않게)
+    for (let i = 0; i < (mob ? 4 : 6); i++) {
+      const col = PRISM[i % 6];
+      const off = Math.sin(T * 0.7 * wave + i * 1.05) * w0 * 0.04;
+      c.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},${(0.09 + 0.05 * flux) * flux})`;
+      fillCone(c, nearX + px * off, nearY + py * off, fx + px * off * 0.4, fy + py * off * 0.4, w0 * (1.50 + i * 0.16), w1 * (1.50 + i * 0.16));
+    }
+    // 색 띠를 원뿔 조각으로 채워 터널 벽을 만듦
+    const nFill = 6;
+    for (let i = 0; i < nFill; i++) {
+      const col = PRISM[i];
+      const a0 = ((i / nFill) - 0.5) * 1.12, a1 = (((i + 1) / nFill) - 0.5) * 1.12;
+      const mid = (a0 + a1) * 0.5;
+      const hw = Math.abs(a1 - a0) * 0.7;
+      const off = Math.sin(T * 1.1 * wave + i * 1.05) * 0.05 * wave;
+      c.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},${(0.20 + 0.16 * flux) * flux})`;
+      fillCone(c, nearX + px * (mid + off) * w0, nearY + py * (mid + off) * w0,
+        fx + px * (mid + off * 0.4) * w1, fy + py * (mid + off * 0.4) * w1, w0 * hw, w1 * hw);
+    }
+    // 흐르는 무지개 띠
+    const nBand = mob ? 6 : 8;
+    const steps = mob ? 8 : 12;
+    for (let i = 0; i < nBand; i++) {
+      const col = PRISM[i % 6];
+      const base = ((i + 0.5) / nBand - 0.5) * 1.18;
+      c.beginPath();
+      for (let k = 0; k <= steps; k++) {
+        const s = k / steps;
+        const w = w0 * (1 - s) + w1 * s;
+        const wob = Math.sin(s * 6.4 - T * 2.4 * wave + i * 0.9) * 0.10 * wave;
+        const o = (base + wob) * w;
+        const x = nearX + (fx - nearX) * s + px * o, y = nearY + (fy - nearY) * s + py * o;
+        if (k === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      }
+      c.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},${(0.58 + 0.32 * flux) * flux})`;
+      c.lineWidth = Math.max(3.5, (mob ? 8 : 13) * (0.75 + 0.45 * flux));
+      c.lineJoin = 'round'; c.lineCap = 'round';
       c.stroke();
+    }
+    // 하얀 코어: 부드러운 줄기, 띠를 가리지 않을 만큼만
+    c.strokeStyle = `rgba(255,236,210,${0.28 * flux})`; c.lineWidth = (mob ? 16 : 26) * (0.7 + 0.3 * flux); c.lineCap = 'round';
+    c.beginPath(); c.moveTo(nearX, nearY); c.lineTo(fx, fy); c.stroke();
+    c.strokeStyle = `rgba(255,252,245,${0.62 * flux})`; c.lineWidth = (mob ? 7 : 11) * (0.6 + 0.4 * flux);
+    c.beginPath(); c.moveTo(nearX, nearY); c.lineTo(fx, fy); c.stroke();
+    c.strokeStyle = `rgba(255,255,255,${0.95 * flux})`; c.lineWidth = (mob ? 2.0 : 3.0);
+    c.beginPath(); c.moveTo(nearX, nearY); c.lineTo(fx, fy); c.stroke();
+        // 물결 고리
+    const nRip = mob ? 4 : 7;
+    for (let i = 0; i < nRip; i++) {
+      const s = ((i / nRip) + T * 0.22 * (wave ? 1 : 0)) % 1;
+      const w = (w0 * (1 - s) + w1 * s) * 0.92;
+      const x = nearX + (fx - nearX) * s, y = nearY + (fy - nearY) * s;
+      const col = PRISM[i % 6];
+      c.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},${(0.28 + 0.25 * flux) * (1 - s * 0.45) * flux})`;
+      c.lineWidth = Math.max(1.2, (mob ? 2 : 2.8) * (1 - s * 0.4));
+      c.beginPath(); c.ellipse(x, y, Math.max(2, w), Math.max(1.5, w * 0.42), Math.atan2(uy, ux), 0, 7); c.stroke();
+    }
+    // 반짝임
+    const nSp = mob ? 7 : 16;
+    for (let i = 0; i < nSp; i++) {
+      const seed = (i * 19.17 + Math.floor(T * 3) * 0.37);
+      const s = (Math.sin(seed * 12.9898) * 0.5 + 0.5) * 0.92 + 0.04;
+      const o = (Math.sin(seed * 78.23) * 0.5) * (w0 * (1 - s) + w1 * s) * 0.85;
+      const tw = 0.35 + 0.65 * Math.abs(Math.sin(T * 6.1 + i * 1.7));
+      const x = nearX + (fx - nearX) * s + px * o, y = nearY + (fy - nearY) * s + py * o;
+      const col = PRISM[i % 6];
+      const rr = (mob ? 1.6 : 2.2) * tw * (0.7 + flux);
+      c.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},${0.55 * tw * flux})`;
+      c.beginPath(); c.arc(x, y, rr * 1.8, 0, 7); c.fill();
+      c.fillStyle = `rgba(255,255,255,${0.8 * tw * flux})`;
+      c.beginPath(); c.arc(x, y, rr * 0.6, 0, 7); c.fill();
     }
     c.restore();
   }
@@ -857,7 +990,7 @@
     const wtxt = SP.docking ? `도킹 진행<div>기지 출입문이 열립니다</div>` : SP.undocking ? `출항<div>기지에서 빠져나가는 중</div>`
       : SP.gating ? (SP.gating.phase === 'enter' ? `관문 진입<div>→ ${esc(SP.gating.name)}</div>` : `관문 통과<div>→ ${esc(SP.gating.name)}</div>`)
       : SP.warp ? (SP.warp.phase === 'align' ? `워프 준비 ${Math.max(0, SP.warp.align - SP.warp.t).toFixed(1)}<div>→ ${esc(SP.warp.name)}</div>` : `워프 항행<div>→ ${esc(SP.warp.name)}</div>`)
-      : SP.arrFx > 0.4 ? `워프 해제` : '';
+      : SP.arrFx > 0.4 ? (SP.prismFx ? `관문 도착` : `워프 해제`) : '';
     wo.hidden = !wtxt; if (wtxt && wo.innerHTML !== wtxt) wo.innerHTML = wtxt;
     const fadeV = SP.docking ? G.clamp((dk - 0.62) / 0.38, 0, 1) : SP.undocking ? G.clamp(1 - uk / 0.4, 0, 1) : 0;
     if (fadeV !== lastFade) { lastFade = fadeV; $('#fade').style.opacity = fadeV; }
@@ -867,15 +1000,40 @@
     if (SP.gating && !SP.gating.beeped) { SP.gating.beeped = true; G.Art.beep('warp'); }
     if (SP.docking && !SP.docking.beeped) { SP.docking.beeped = true; G.Art.beep('dock'); }
     G.Art.lightAng = saDir; G.Art.spaceDt = fdt; G.Art.thrust = CW.thrust;
+    const prismOn = gating || (!!SP.prismFx && SP.arrFx > 0.04);
+    const prismReach = () => {
+      if (SP.gating && SP.gating.phase === 'enter') {
+        const q = G.clamp(SP.gating.t / (SP.gating.durEnter || 2.2), 0, 1); return q * q * (3 - 2 * q);
+      }
+      return 1;
+    };
+    const prismGate = () => {
+      const gt = SP.ents && SP.ents.find(e => e.kind === 'gate');
+      if (!gt) return null;
+      const gp = pr(gt.x, gt.y);
+      if (!gp || gp.behind) return null;
+      return gp;
+    };
     if (warping || gating) {
       const p = warping ? SP.warp.t / SP.warp.dur : (SP.gating.phase === 'enter' ? G.clamp(SP.gating.t / (SP.gating.durEnter || 2.2), 0, 1) : 0.55 + 0.45 * G.clamp(SP.gating.t / (SP.gating.durExit || 2.0), 0, 1));
       const v = warping ? (0.15 + 0.85 * G.warpSpeed(p)) : (0.35 + 0.55 * (SP.gating.phase === 'enter' ? p : 1 - p * 0.4));
       G.Art.drawMode = 'chase'; G.Art.thrust = v;
-      G.Art.gateFlux = gating ? (SP.gating.phase === 'enter' ? 0.25 + 0.95 * p : Math.max(0.2, 1 - p * 0.7)) : 0;
-      drawTunnel(c, W, H, vpx, vpy, v, 1, fdt);
-      // 진행 방향 중심선(가이드) — 소실점은 화면 안의 함선 앞쪽에 둔다.
-      c.save(); c.strokeStyle = `rgba(200,220,255,${0.22 + 0.2 * v})`; c.lineWidth = 1.6; c.beginPath(); c.moveTo(shipX, shipY); c.lineTo(vpx, vpy); c.stroke();
-      c.strokeStyle = `rgba(255,250,240,${0.12 + 0.15 * v})`; c.lineWidth = 0.8; c.beginPath(); c.moveTo(shipX, shipY); c.lineTo(vpx, vpy); c.stroke(); c.restore();
+      G.Art.gateFlux = gating ? (SP.gating.phase === 'enter' ? 0.35 + 0.85 * p : Math.max(0.35, 1 - p * 0.4)) : 0;
+      drawTunnel(c, W, H, vpx, vpy, v, 1, fdt, gating);
+      if (gating) {
+        const gP = prismGate();
+        let nx = shipX, ny = shipY;
+        if (SP.gating.phase === 'exit' && gP) {
+          const bx = vpx - gP.x, by = vpy - gP.y, bL = Math.hypot(bx, by) || 1;
+          const back = Math.min(bL * 0.2, Math.min(W, H) * 0.10);
+          nx = gP.x - bx / bL * back; ny = gP.y - by / bL * back;
+        }
+        drawPrismBeam(c, W, H, nx, ny, vpx, vpy, G.Art.gateFlux, T, prismReach(), mob);
+      } else {
+        // 일반 워프: 진행 방향 중심선
+        c.save(); c.strokeStyle = `rgba(200,220,255,${0.22 + 0.2 * v})`; c.lineWidth = 1.6; c.beginPath(); c.moveTo(shipX, shipY); c.lineTo(vpx, vpy); c.stroke();
+        c.strokeStyle = `rgba(255,250,240,${0.12 + 0.15 * v})`; c.lineWidth = 0.8; c.beginPath(); c.moveTo(shipX, shipY); c.lineTo(vpx, vpy); c.stroke(); c.restore();
+      }
       if (warping) {
         chaseShip(c, shipX, shipY, 1, (1.45 + 0.08 * v) * (1 - 0.34 * pull), T, v);
         G.Art.drawMode = 'orbit'; G.Art.gateFlux = 0;
@@ -883,6 +1041,17 @@
         return;
       }
       G.Art.drawMode = 'orbit';
+    } else if (prismOn) {
+      G.Art.gateFlux = Math.max(0.2, SP.arrFx || 0);
+      drawTunnel(c, W, H, vpx, vpy, 0.2 + 0.7 * (SP.arrFx || 0), SP.arrFx || 0, fdt, true);
+      const gP = prismGate();
+      let nx = shipX, ny = shipY;
+      if (gP) {
+        const bx = vpx - gP.x, by = vpy - gP.y, bL = Math.hypot(bx, by) || 1;
+        const back = Math.min(bL * 0.22, Math.min(W, H) * 0.12);
+        nx = gP.x - bx / bL * back; ny = gP.y - by / bL * back;
+      }
+      drawPrismBeam(c, W, H, nx, ny, vpx, vpy, G.Art.gateFlux, T, 1, mob);
     } else G.Art.gateFlux = 0;
     // 거리 눈금: 근접 영역은 km. 그 바깥(localPx)부터는 성계 영역(AU).
     c.strokeStyle = `rgba(201,154,214,${0.10 * planeA})`; c.lineWidth = 1; c.font = '10px ' + FONT; c.fillStyle = `rgba(201,154,214,${0.5 * planeA})`; c.textAlign = 'left';
@@ -945,17 +1114,14 @@
         const flux = G.Art.gateFlux || 0;
         if (flux > 0.04) {
           c.save(); c.globalCompositeOperation = 'lighter';
-          const pr2 = Math.max(10, r * (0.55 + 0.7 * flux));
+          const pr2 = Math.max(14, r * (0.7 + 0.9 * flux));
           const g2 = c.createRadialGradient(x, y, 0, x, y, pr2);
-          g2.addColorStop(0, `rgba(220,245,255,${0.55 * flux})`);
-          g2.addColorStop(0.4, `rgba(120,200,230,${0.28 * flux})`);
+          g2.addColorStop(0, `rgba(255,252,245,${0.7 * flux})`);
+          g2.addColorStop(0.18, `rgba(240,210,90,${0.28 * flux})`);
+          g2.addColorStop(0.4, `rgba(70,150,255,${0.22 * flux})`);
+          g2.addColorStop(0.7, `rgba(170,80,230,${0.12 * flux})`);
           g2.addColorStop(1, 'rgba(0,0,0,0)');
           c.fillStyle = g2; c.beginPath(); c.arc(x, y, pr2, 0, 7); c.fill();
-          // 빛기둥: 진행 방향으로 짧은 줄
-          if (vpx != null) {
-            c.strokeStyle = `rgba(210,235,255,${0.35 * flux})`; c.lineWidth = Math.max(2, r * 0.08);
-            c.beginPath(); c.moveTo(x, y); c.lineTo(vpx, vpy); c.stroke();
-          }
           c.restore();
         }
       }
@@ -1006,7 +1172,7 @@
     const a = CW.head;
     const sc = (G.activeShip(S) ? 1.15 : 0.5) * (1 - dk * 0.8) * (0.25 + 0.75 * uk);
     const plP = pr(pl.x, pl.y);
-    if (SP.arrFx > 0) drawTunnel(c, W, H, vpx, vpy, 0.15 * SP.arrFx, SP.arrFx, fdt);
+    if (SP.arrFx > 0 && !SP.prismFx && !gating) drawTunnel(c, W, H, vpx, vpy, 0.15 * SP.arrFx, SP.arrFx, fdt);
     if (G.activeShip(S) && k > 0.001) { G.Art.drawMode = k > 0.45 ? 'chase' : 'orbit'; chaseShip(c, shipX, shipY, k, sc * (1 + 0.26 * k) * (1 - 0.34 * pull), T, CW.thrust, a + rot); G.Art.drawMode = 'orbit'; }
     else if (G.activeShip(S) && plP && !plP.behind) {
       G.Art.zoomS = (UI.cam && UI.cam.k > 0.45) ? 1 : (plP.scale / ZREF);

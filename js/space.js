@@ -326,6 +326,7 @@
     const s = sp.s, pl = sp.pl; sp.t += dt;
     if (sp.dead) return;
     if (sp.arrFx > 0) sp.arrFx = Math.max(0, sp.arrFx - dt / 1.2);
+    if (sp.arrFx <= 0) sp.prismFx = 0;
     if (sp.gating) {
       const g = sp.gating; g.t += dt;
       if (g.phase === 'enter') {
@@ -342,7 +343,7 @@
       regen(sp, dt);
       if (g.t >= (g.durExit || 2.0)) {
         const to = g.to;
-        sp.gating = null; pl.vx *= 0.25; pl.vy *= 0.25; sp.arrFx = 1;
+        sp.gating = null; pl.vx *= 0.25; pl.vy *= 0.25; sp.arrFx = 1; sp.prismFx = 1;
         sp.events.push({ type: 'jump', to });
       }
       return;
