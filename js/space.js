@@ -48,6 +48,12 @@
 
   // ---- 우주 진입 ----
   G.gridCache = {};
+  const ST_R = { 1: 10000, 2: 14000, 3: 18500 };
+  G.stationR = (size) => ST_R[size] || ST_R[2];
+  G.gateR = () => 7800;
+  G.dockRange = (st) => ((st && st.r) || G.stationR(2)) + 3500;
+  G.jumpRange = (g) => ((g && g.r) || G.gateR()) + 2500;
+
   G.enterSpace = (s, sysId, celId) => {
     const sp = { s, sys: sysId, cel: null, ents: [], pl: null, t: 0, targets: [], locking: {}, active: null, mods: [], warp: null, cmd: { type: 'stop' }, fx: [], ap: false, events: [] };
     G.ensureSites(s, sysId); s.visited[sysId] = true;
@@ -105,9 +111,9 @@
       ents = [];
       const mult = cls === 'high' ? 1 : cls === 'low' ? 1.15 : 1.4;
       const group = (tiers, cx, cy, spread, fac = pir) => tiers.forEach(t => { const a = G.rand() * 6.28, d = G.rand() * spread; ents.push(G.makeNpc(t, fac, cx + Math.cos(a) * d, cy + Math.sin(a) * d, mult)); });
-      if (info.kind === 'station') ents.push(ent({ kind: 'station', name: info.name, ref: info.ref, r: 1500, fixed: true }));
+      if (info.kind === 'station') { const ST = info.ref && G.stations[info.ref]; ents.push(ent({ kind: 'station', name: info.name, ref: info.ref, r: G.stationR(ST && ST.size), fixed: true })); }
       if (info.kind === 'planet') ents.push(ent({ kind: 'planet', name: info.name, ptype: info.ptype, x: 26000, y: -14000, r: 9000, fixed: true }));
-      if (info.kind === 'gate') ents.push(ent({ kind: 'gate', name: info.name, ref: info.ref, r: 600, fixed: true }));
+      if (info.kind === 'gate') ents.push(ent({ kind: 'gate', name: info.name, ref: info.ref, r: G.gateR(), fixed: true }));
       if (info.kind === 'landmark') ents.push(ent({ kind: 'landmark', name: info.name, ref: info.ref, r: 400, fixed: true }));
       if (info.kind === 'belt') {
         const n = 10 + Math.floor(G.rand() * 6);
@@ -141,9 +147,13 @@
       G.gridCache[key] = ents;
     }
     sp.ents = ents;
-    // 플레이어 위치
+    // 플레이어 위치: 기지·관문 겉면 밖으로, 겹치지 않게
     const ang = G.rand() * 6.28;
-    const off = { station: 2200, gate: 1800, belt: 1500, anom: 26000, mission: 24000, data: 15000, relic: 15000, combat: 25000 }[info.kind] || 0;
+    const stE = ents.find(e => e.kind === 'station');
+    const gtE = ents.find(e => e.kind === 'gate');
+    const off = info.kind === 'station' && stE ? stE.r + 3000
+      : info.kind === 'gate' && gtE ? gtE.r + 2000
+      : { belt: 1500, anom: 26000, mission: 24000, data: 15000, relic: 15000, combat: 25000 }[info.kind] || 0;
     pl.x = Math.cos(ang) * off; pl.y = Math.sin(ang) * off;
     if (info.kind === 'belt') { pl.x = -6000; pl.y = -2000; }
     if (info.kind !== 'anom') sp.wave2 = null;
@@ -202,7 +212,7 @@
   };
   G.cmdJump = (sp) => {
     const g = sp.ents.find(e => e.kind === 'gate'); if (!g) return { ok: false, msg: '근처에 관문이 없습니다.' };
-    if (G.dist(sp.pl, g) > 2500) return { ok: false, msg: '관문 2,500m 이내로 접근하세요.' };
+    if (G.dist(sp.pl, g) > G.jumpRange(g)) return { ok: false, msg: '관문 가까이 접근하세요.' };
     if (sp.warp) return { ok: false, msg: '워프 중입니다.' };
     const from = sp.sys, to = g.ref;
     G.saveHp(sp);
@@ -222,7 +232,7 @@
     sp.events.push({ type: 'jump', to });
     return { ok: true };
   };
-  G.canDock = (sp) => { const st = sp.ents.find(e => e.kind === 'station'); return st && G.dist(sp.pl, st) <= 3500 ? st : null; };
+  G.canDock = (sp) => { const st = sp.ents.find(e => e.kind === 'station'); return st && G.dist(sp.pl, st) <= G.dockRange(st) ? st : null; };
   G.cmdDock = (sp) => {
     const st = G.canDock(sp); if (!st) return { ok: false, msg: '기지 3,500m 이내로 접근하세요.' };
     const S = G.stations[st.ref]; const own = G.factions[S.owner];
@@ -246,8 +256,12 @@
     if (G.cargoUsed(sh) > v.stats.cargo + 1e-6) return { ok: false, msg: '화물칸이 초과되었습니다.' };
     const st = s.loc.station; sh.station = null;
     const sp = G.enterSpace(s, G.stations[st].sys, 'st:' + st);
-    sp.undocking = { t: 0, dur: 2.2, tx: sp.pl.x, ty: sp.pl.y };
-    sp.pl.x = 0; sp.pl.y = 0;
+    const stE = sp.ents.find(e => e.kind === 'station');
+    const bay = 0; // 모델 출입문은 +X
+    const r0 = stE ? stE.r + 400 : 400;
+    const r1 = stE ? stE.r + 3000 : 3000;
+    sp.pl.x = Math.cos(bay) * r0; sp.pl.y = Math.sin(bay) * r0;
+    sp.undocking = { t: 0, dur: 2.2, sx: sp.pl.x, sy: sp.pl.y, tx: Math.cos(bay) * r1, ty: Math.sin(bay) * r1 };
     G.log(s, `${G.stations[st].name}에서 출항했습니다.`);
     return { ok: true, sp };
   };
@@ -291,7 +305,8 @@
     }
     if (sp.undocking) {
       const u = sp.undocking; u.t += dt; const p = G.clamp(u.t / u.dur, 0, 1); const e = 1 - Math.pow(1 - p, 2);
-      const nx = u.tx * e, ny = u.ty * e; pl.vx = (nx - pl.x) / dt; pl.vy = (ny - pl.y) / dt; pl.x = nx; pl.y = ny;
+      const sx = u.sx || 0, sy = u.sy || 0;
+      const nx = sx + (u.tx - sx) * e, ny = sy + (u.ty - sy) * e; pl.vx = (nx - pl.x) / dt; pl.vy = (ny - pl.y) / dt; pl.x = nx; pl.y = ny;
       regen(sp, dt); if (u.t >= u.dur) { sp.undocking = null; pl.vx *= 0.3; pl.vy *= 0.3; } return;
     }
     // 워프
@@ -460,7 +475,7 @@
     const next = r[1];
     if (sp.cel === 'gt:' + next) {
       const g = sp.ents.find(e => e.kind === 'gate');
-      if (g && G.dist(sp.pl, g) <= 2500) G.cmdJump(sp); else if (g) sp.cmd = { type: 'approach', id: g.id };
+      if (g && G.dist(sp.pl, g) <= G.jumpRange(g)) G.cmdJump(sp); else if (g) sp.cmd = { type: 'approach', id: g.id };
     } else { const w = G.cmdWarp(sp, 'gt:' + next); if (!w.ok) { sp.ap = false; G.say(sp, '자동 항행 중단: ' + w.msg, 'warn'); } }
   }
   // ---- v2: 한 번 누르면 알아서 하는 행동 ----
@@ -482,8 +497,8 @@
       if (!e) { sp.intent = null; return; }
     }
     const d = G.dist(pl, e);
-    if (it.type === 'dock') { if (d <= 3300) G.cmdDock(sp); else sp.cmd = { type: 'approach', id: e.id }; return; }
-    if (it.type === 'jump') { if (d <= 2400) { sp.intent = null; G.cmdJump(sp); } else sp.cmd = { type: 'approach', id: e.id }; return; }
+    if (it.type === 'dock') { if (d <= G.dockRange(e)) G.cmdDock(sp); else sp.cmd = { type: 'approach', id: e.id }; return; }
+    if (it.type === 'jump') { if (d <= G.jumpRange(e)) { sp.intent = null; G.cmdJump(sp); } else sp.cmd = { type: 'approach', id: e.id }; return; }
     if (it.type === 'loot') { if (d <= 2300 + (e.r || 0)) { sp.intent = null; sp.cmd = { type: 'stop' }; const r = G.lootAll(sp, e.id); if (r && r.ok && !r.took.length) G.say(sp, '화물칸이 가득 찼어요.', 'warn'); } else sp.cmd = { type: 'approach', id: e.id }; return; }
     if (it.type === 'hack') {
       if (d > 4000) { sp.cmd = { type: 'approach', id: e.id }; return; }

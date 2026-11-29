@@ -819,25 +819,33 @@
       });
     }
     c.restore();
-    // 성계의 항성과 먼 행성: 근접 영역(km 눈금) 바깥의 성계 영역(AU, 로그)에 두고 실제 거리로 표기
+    // 먼 천체(AU)는 하늘 층: 실제 방향으로만 두고, 이동·확대에는 거의 안 움직임. 가까운 우주(km)보다 뒤에 그림.
     const here = G.celInfo(SP, SP.cel); const hp = here && here.pos ? here.pos : { x: 6, y: 4 };
     const star = G.starOf(SP.sys); const dAU = Math.max(0.05, Math.hypot(hp.x, hp.y)); const saDir = Math.atan2(-hp.y, -hp.x);
     const localPx = Math.min(40000 * z, Math.min(W, H) * 0.34);
-    const edgePx = Math.min(W, H) * 0.48;
-    const farR = (au) => { const t = Math.log(1 + Math.max(0.05, au)) / Math.log(1 + 20); return localPx + 44 + Math.max(8, edgePx - localPx - 44) * G.clamp(t, 0.15, 1); };
-    const farWorld = (ang, au) => { const R = farR(au) / z; return { x: lookX + Math.cos(ang) * R, y: lookY + Math.sin(ang) * R }; };
-    const sW = farWorld(saDir, dAU);
-    const sP = pr(sW.x, sW.y);
-    const sR0 = G.clamp(G.clamp(18 / Math.sqrt(dAU), 9, 28) * star.size * (sP.scale / ZREF), 6, Math.min(W, H) * 0.22);
-    if (!warping && sP && !sP.behind) { G.Art.drawStar(c, sP.x, sP.y, sR0, star, T); c.font = '10px ' + FONT; labelAt(c, sP, `${star.name} · ${G.fmtAU(dAU)}`, sR0 + 13, 'rgba(232,201,160,0.9)', W, H); }
-    if (!warping) { const pls = G.celestials(SP.sys).filter(x => x.kind === 'planet' && x.id !== SP.cel).map(p => ({ p, d: Math.hypot(p.pos.x - hp.x, p.pos.y - hp.y) })).sort((a, b) => a.d - b.d);
-      pls.slice(0, 2).forEach((near) => { const pa = Math.atan2(near.p.pos.y - hp.y, near.p.pos.x - hp.x); const pw = farWorld(pa, near.d); const pp = pr(pw.x, pw.y); if (!pp || pp.behind) return;
-        const pR = G.clamp(G.clamp(14 / Math.sqrt(Math.max(0.2, near.d)), 5, 18) * (pp.scale / ZREF), 5, Math.min(W, H) * 0.16);
-        const knownP = !(G.isKnownCel) || G.isKnownCel(S, SP.sys, near.p.id);
-        if (knownP) G.Art.drawPlanet(c, pp.x, pp.y, pR, near.p.ptype, SP.sys * 10 + near.p.ref, Math.atan2((sP.y || 0) - pp.y, (sP.x || 0) - pp.x));
-        else { const g2 = c.createRadialGradient(pp.x - pR * 0.3, pp.y - pR * 0.3, pR * 0.12, pp.x, pp.y, pR); g2.addColorStop(0, 'rgba(90,96,110,0.95)'); g2.addColorStop(1, 'rgba(18,20,28,0.95)'); c.fillStyle = g2; c.beginPath(); c.arc(pp.x, pp.y, pR, 0, 7); c.fill(); }
-        c.font = '10px ' + FONT; labelAt(c, pp, `${knownP ? near.p.name : '미확인 신호'} · ${G.fmtAU(near.d)}`, pR + 13, 'rgba(232,201,160,0.88)', W, H); });
-      UI.spaceScale = { starAU: dAU, starLabel: G.fmtAU(dAU), planets: pls.slice(0, 2).map(n => ({ name: (G.isKnownCel && G.isKnownCel(S, SP.sys, n.p.id)) ? n.p.name : '미확인 신호', au: n.d, label: G.fmtAU(n.d) })), localPx }; }
+    const skyDir = (ang, el) => C3.projectSky(cam, ang, el == null ? 0.16 : el);
+    const skyRad = (au, mul, cap) => G.clamp(cam.focal * (0.028 * (mul || 1) / Math.sqrt(Math.max(0.35, au))), 5, cap);
+    const sP = skyDir(saDir, 0.18);
+    const sR0 = skyRad(dAU, star.size || 1, 22);
+    if (!warping && sP && !sP.behind) {
+      c.save(); c.globalAlpha = 0.62;
+      G.Art.drawStar(c, sP.x, sP.y, sR0, star, T);
+      c.restore();
+      c.font = '9px ' + FONT; labelAt(c, sP, `${star.name} · ${G.fmtAU(dAU)}`, sR0 + 11, 'rgba(232,201,160,0.45)', W, H);
+    }
+    const pls = !warping ? G.celestials(SP.sys).filter(x => x.kind === 'planet' && x.id !== SP.cel).map(p => ({ p, d: Math.hypot(p.pos.x - hp.x, p.pos.y - hp.y) })).sort((a, b) => a.d - b.d) : [];
+    if (!warping) pls.slice(0, 2).forEach((near, i) => {
+      const pa = Math.atan2(near.p.pos.y - hp.y, near.p.pos.x - hp.x);
+      const pp = skyDir(pa, 0.11 + i * 0.03); if (!pp || pp.behind) return;
+      const pR = skyRad(near.d, 0.7, 16);
+      const knownP = !(G.isKnownCel) || G.isKnownCel(S, SP.sys, near.p.id);
+      c.save(); c.globalAlpha = 0.58;
+      if (knownP) G.Art.drawPlanet(c, pp.x, pp.y, pR, near.p.ptype, SP.sys * 10 + near.p.ref, Math.atan2((sP.y || 0) - pp.y, (sP.x || 0) - pp.x));
+      else { const g2 = c.createRadialGradient(pp.x - pR * 0.3, pp.y - pR * 0.3, pR * 0.12, pp.x, pp.y, pR); g2.addColorStop(0, 'rgba(90,96,110,0.95)'); g2.addColorStop(1, 'rgba(18,20,28,0.95)'); c.fillStyle = g2; c.beginPath(); c.arc(pp.x, pp.y, pR, 0, 7); c.fill(); }
+      c.restore();
+      c.font = '9px ' + FONT; labelAt(c, pp, `${knownP ? near.p.name : '미확인 신호'} · ${G.fmtAU(near.d)}`, pR + 11, 'rgba(232,201,160,0.42)', W, H);
+    });
+    UI.spaceScale = { starAU: dAU, starLabel: G.fmtAU(dAU), planets: pls.slice(0, 2).map(n => ({ name: (G.isKnownCel && G.isKnownCel(S, SP.sys, n.p.id)) ? n.p.name : '미확인 신호', au: n.d, label: G.fmtAU(n.d) })), localPx };
     const wo = $('#warpov');
     const wtxt = SP.docking ? `도킹 진행<div>기지 출입문이 열립니다</div>` : SP.undocking ? `출항<div>기지에서 빠져나가는 중</div>`
       : SP.warp ? (SP.warp.phase === 'align' ? `워프 준비 ${Math.max(0, SP.warp.align - SP.warp.t).toFixed(1)}<div>→ ${esc(SP.warp.name)}</div>` : `워프 항행<div>→ ${esc(SP.warp.name)}</div>`)
@@ -873,13 +881,19 @@
         ringN++;
       }
     });
-    if (localPx > 40 && localPx < Math.max(W, H) * 0.7) {
-      c.strokeStyle = 'rgba(201,154,214,0.16)'; c.setLineDash([3, 6]);
-      strokeRing(c, cam, lookX, lookY, localPx / z);
-      c.setLineDash([]); c.fillStyle = 'rgba(201,154,214,0.45)'; c.textAlign = 'center';
-      const edge = pr(lookX, lookY + localPx / z);
-      if (edge && !edge.behind && edge.y > 36 && edge.y < H - 190 && edge.x > 40 && edge.x < W - 40) c.fillText('성계 영역', edge.x, edge.y + 12);
-      c.textAlign = 'left';
+    if (!warping) {
+      const step = 5000, nGrid = 8;
+      const gx0 = Math.round(lookX / step) * step, gy0 = Math.round(lookY / step) * step;
+      c.save(); c.strokeStyle = 'rgba(170,190,210,0.05)'; c.lineWidth = 1;
+      const strokeSeg = (x1, y1, x2, y2) => {
+        const a = pr(x1, y1), b = pr(x2, y2); if (!a || !b || a.behind || b.behind) return;
+        c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+      };
+      for (let i = -nGrid; i <= nGrid; i++) {
+        strokeSeg(gx0 + i * step, gy0 - nGrid * step, gx0 + i * step, gy0 + nGrid * step);
+        strokeSeg(gx0 - nGrid * step, gy0 + i * step, gx0 + nGrid * step, gy0 + i * step);
+      }
+      c.restore();
     }
     const wpn = SP.mods.find(m => ['turret', 'missile', 'mine'].includes(G.modules[m.id].act.kind));
     if (wpn) { const A = G.modules[wpn.id].act; const r = A.kind === 'turret' ? A.opt + A.fo : A.range; c.strokeStyle = 'rgba(255,154,74,0.22)'; c.setLineDash([2, 8]); strokeRing(c, cam, lookX, lookY, r); c.setLineDash([]); }
@@ -895,12 +909,19 @@
       const zs = p.scale / ZREF;
       const r = Math.max(4, (e.r || 20) * p.scale), rr = Math.max(r, e.kind === 'npc' ? 9 : e.kind === 'roid' ? 5 : 4);
       const x = p.x, y = p.y;
+      const fogA = 1 - G.clamp((p.depth - cam.dist - 8000) / 45000, 0, 0.55);
+      if (fogA < 0.999) { c.save(); c.globalAlpha = fogA; }
+      if ((e.kind === 'station' || e.kind === 'gate' || e.kind === 'npc') && r > 6) {
+        c.save(); c.fillStyle = 'rgba(0,0,0,0.22)';
+        c.beginPath(); c.ellipse(x, y + r * 0.12, r * 0.72, Math.max(3, r * 0.22), 0, 0, 7); c.fill();
+        c.restore();
+      }
       const prevZS = G.Art.zoomS; G.Art.zoomS = (UI.cam && UI.cam.k > 0.45) ? 1 : zs;
       if (e.kind === 'planet') {
         const rad = Math.max(70, e.r * p.scale);
         G.Art.drawPlanet(c, x, y, rad, e.ptype, G.hash(e.name), lightA(x, y));
         c.font = '12px ' + FONT; labelAt(c, p, titleEnt(e, G.dist(pl, e)), rad + 18, '#e8c9a0', W, H);
-        G.Art.zoomS = prevZS; return;
+        G.Art.zoomS = prevZS; if (fogA < 0.999) c.restore(); return;
       }
       if (e.kind === 'station') { let door = 0; if (SP.docking) door = dk < 0.7 ? Math.min(1, dk / 0.35) : Math.max(0, 1 - (dk - 0.7) / 0.3); else if (SP.undocking) door = uk < 0.6 ? Math.min(1, uk / 0.2) : Math.max(0, 1 - (uk - 0.6) / 0.4); const ST = e.ref && G.stations[e.ref]; G.Art.stOwner = ST && ST.owner; G.Art.stSize = ST && ST.size; G.Art.stStyle = (G.sectorStyle && G.sectorStyle(SP.sys)) || 'frontier'; G.Art.drawStation(c, x, y, Math.max(8, r), door, T); G.Art.stOwner = G.Art.stSize = null; }
       else if (e.kind === 'gate') { G.Art.stStyle = (G.sectorStyle && G.sectorStyle(SP.sys)) || 'frontier'; G.Art.drawGate(c, x, y, Math.max(8, r), T); }
@@ -917,6 +938,7 @@
       const vis = e.kind === 'npc' && G.Art.shipL ? G.Art.shipL({ f: 0.9, d: 1.1, c: 1.4, bc: 1.7, bs: 2.1 }[e.tier] || 1, e.navy ? 'navy' : e.faction === 'void' ? 'void' : 'raven') / 2 : (e.kind === 'station' ? Math.max(8, r) : rr);
       drawLabel(e, p, vis);
       G.Art.zoomS = prevZS;
+      if (fogA < 0.999) c.restore();
     };
     // 먼 것부터 (깊이 큰 것 먼저)
     const ents = SP.ents.slice().sort((a, b) => {
@@ -954,6 +976,8 @@
     if (G.activeShip(S) && k > 0.001) { G.Art.drawMode = k > 0.45 ? 'chase' : 'orbit'; chaseShip(c, shipX, shipY, k, sc * (1 + 0.26 * k) * (1 - 0.34 * pull), T, CW.thrust, a + rot); G.Art.drawMode = 'orbit'; }
     else if (G.activeShip(S) && plP && !plP.behind) {
       G.Art.zoomS = (UI.cam && UI.cam.k > 0.45) ? 1 : (plP.scale / ZREF);
+      const shR = (G.Art.shipL ? G.Art.shipL(sc, 'player', G.Art.hull) : 40) * 0.35;
+      c.save(); c.fillStyle = 'rgba(0,0,0,0.25)'; c.beginPath(); c.ellipse(plP.x, plP.y + shR * 0.4, shR * 1.1, Math.max(2, shR * 0.35), 0, 0, 7); c.fill(); c.restore();
       G.Art.trailAng = headingAng(cam, pl.x, pl.y, a);
       G.Art.drawShip(c, plP.x, plP.y, a, sc, 'player', T, 1 - Math.max(0, dk - 0.75) * 3);
       G.Art.trailAng = null;

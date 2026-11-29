@@ -95,6 +95,36 @@
     return { tx: cam.tx + cam.rX * dx + cam.dX * dy, ty: cam.ty + cam.rY * dx + cam.dY * dy };
   }
 
+  // 무한히 먼 방향(하늘). 이동·확대에는 안 움직이고, 시점 각도에만 따름.
+  function projectDir(cam, dx, dy, dz) {
+    dz = dz || 0;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    dx /= len; dy /= len; dz /= len;
+    const depth = dx * cam.fX + dy * cam.fY + dz * cam.fZ;
+    if (depth < 0.04) return { x: cam.cx, y: cam.cy, depth, visible: false, scale: 0, behind: true };
+    const camx = dx * cam.rX + dy * cam.rY + dz * cam.rZ;
+    const camy = dx * cam.dX + dy * cam.dY + dz * cam.dZ;
+    const s = cam.focal / depth;
+    const x = cam.cx + camx * s, y = cam.cy + camy * s;
+    const m = 80;
+    const on = x > -m && x < cam.W + m && y > -m && y < cam.H + m;
+    return { x, y, depth, visible: on, behind: false, scale: s };
+  }
+  // 하늘 위치: 시선 가운데(가까운 우주)와 겹치지 않게, 화면 위쪽 하늘에 실제 방위로 둔다.
+  // 이동·확대에는 안 움직이고 yaw/pitch만 따른다. 기본 기울기에서는 지평선이 화면 밖이라 살짝 보정한다.
+  function projectSky(cam, ang, el) {
+    const half = Math.atan((Math.min(cam.H, cam.W) * 0.42) / Math.max(1, cam.focal));
+    const lookAz = Math.atan2(-Math.sin(cam.yaw), -Math.cos(cam.yaw));
+    const rel = Math.atan2(Math.sin(ang - lookAz), Math.cos(ang - lookAz));
+    if (Math.abs(rel) > 1.45) return { x: cam.cx, y: cam.cy, depth: -1, visible: false, scale: 0, behind: true };
+    const e = Math.min(half * 0.88, Math.max(el == null ? 0.16 : el, 0.1));
+    const ca = Math.cos(rel), sa = Math.sin(rel), ce = Math.cos(e), se = Math.sin(e);
+    const ux = -cam.dX, uy = -cam.dY, uz = -cam.dZ;
+    const dx = cam.fX * ce + (ux * ca + cam.rX * sa) * se;
+    const dy = cam.fY * ce + (uy * ca + cam.rY * sa) * se;
+    const dz = cam.fZ * ce + (uz * ca + cam.rZ * sa) * se;
+    return projectDir(cam, dx, dy, dz);
+  }
   function vanish(cam, dx, dy) {
     const L = Math.max(1e6, 8e6 / Math.max(cam.z, 1e-9));
     const p = project(cam, cam.tx + dx * L, cam.ty + dy * L);
@@ -127,6 +157,6 @@
 
   G.Cam3 = {
     PITCH_MIN, PITCH_MAX, PITCH_DEFAULT,
-    clampPitch, wrapAngle, focalOf, build, project, unproject, zoomAt, panBy, vanish, projectRing, pickNearest,
+    clampPitch, wrapAngle, focalOf, build, project, unproject, zoomAt, panBy, projectDir, projectSky, vanish, projectRing, pickNearest,
   };
 })(typeof window !== 'undefined' ? (window.G = window.G || {}) : (globalThis.G = globalThis.G || {}));
