@@ -639,6 +639,385 @@ vec3 c=vk>0.5?vec3(1.0,0.84,0.55):vec3(0.55,0.82,1.0);gl_FragColor=vec4(c*a+vec3
     c.restore();
     return true;
   }
+  // ---------- 우주 구조물: 기지·관문 (실시간 3D, 궤도 카메라와 같은 시점) ----------
+  function torusArc(mesh, R, rFn, a0, a1, nU, nV, col, em, plane) {
+    plane = plane || 'xy';
+    const n = nU, m = nV;
+    const pt = (i, j) => {
+      const u = a0 + (a1 - a0) * (i / n);
+      const v = (j / m) * Math.PI * 2;
+      const r = typeof rFn === 'function' ? rFn(i / n) : rFn;
+      const cr = R + r * Math.cos(v), sv = r * Math.sin(v);
+      if (plane === 'xy') return [cr * Math.cos(u), cr * Math.sin(u), sv];
+      return [cr * Math.cos(u), sv, cr * Math.sin(u)];
+    };
+    const rings = [];
+    for (let i = 0; i <= n; i++) {
+      const row = [];
+      for (let j = 0; j < m; j++) row.push(pt(i, j));
+      rings.push(row);
+    }
+    for (let i = 0; i < n; i++) {
+      const A = rings[i], B = rings[i + 1];
+      for (let j = 0; j < m; j++) {
+        const j2 = (j + 1) % m;
+        mesh.quad(A[j], A[j2], B[j2], B[j], col, em);
+      }
+    }
+    capRing(mesh, rings[0], false, col, em);
+    capRing(mesh, rings[n], true, col, em);
+    return mesh;
+  }
+  function discXY(mesh, r, n, col, em, z) {
+    z = z || 0;
+    const C = [0, 0, z], pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2;
+      pts.push([Math.cos(a) * r, Math.sin(a) * r, z]);
+    }
+    for (let i = 0; i < n; i++) {
+      mesh.tri(C, pts[i], pts[(i + 1) % n], col, em);
+      mesh.tri(C, pts[(i + 1) % n], pts[i], col, em * 0.85);
+    }
+    return mesh;
+  }
+  function octa(mesh, x, y, z, s, col, em) {
+    const t = [x, y + s * 1.7, z], b = [x, y - s * 1.7, z];
+    const p = [[x + s, y, z], [x, y, z + s], [x - s, y, z], [x, y, z - s]];
+    for (let i = 0; i < 4; i++) {
+      mesh.tri(t, p[i], p[(i + 1) % 4], col, em);
+      mesh.tri(b, p[(i + 1) % 4], p[i], col, em);
+    }
+    mesh.light(x, y, z, s * 2.1);
+    return mesh;
+  }
+  function cylY(mesh, x, z, y0, y1, r0, r1, n, col, opt) {
+    opt = opt || {};
+    const N = n || 12;
+    const ring = (y, r) => Array.from({ length: N }, (_, i) => {
+      const a = i / N * Math.PI * 2;
+      return [x + Math.cos(a) * r, y, z + Math.sin(a) * r];
+    });
+    const A = ring(y0, r0), B = ring(y1, r1);
+    for (let k = 0; k < N; k++) {
+      const k2 = (k + 1) % N;
+      mesh.quad(A[k], A[k2], B[k2], B[k], col, opt.em || 0);
+    }
+    if (!opt.open) {
+      capRing(mesh, A, false, opt.cap0 || col, opt.em0 || 0);
+      capRing(mesh, B, true, opt.cap1 || col, opt.em1 || 0);
+    }
+    if (opt.smooth) mesh.smoothFrom((mesh.p.length / 3) - N * 2 - (opt.open ? 0 : N * 2));
+    return mesh;
+  }
+  const FAC_ST = {
+    aurel:  { tint: [0.96, 0.99, 1.06], light: hex('#7eb4ff'), mid: hex('#4a6a88') },
+    kastra: { tint: [1.06, 0.99, 0.90], light: hex('#e0b050'), mid: hex('#6a5230') },
+    nordin: { tint: [0.94, 1.04, 0.98], light: hex('#6fd0a0'), mid: hex('#3a5a4a') },
+    raven:  { tint: [1.06, 0.94, 0.94], light: hex('#e07060'), mid: hex('#5a3030') },
+    void:   { tint: [0.96, 0.94, 1.07], light: hex('#b884ff'), mid: hex('#403058') },
+  };
+  const stCache = {};
+  function stationMeshes(size, fac) {
+    size = size === 1 || size === 3 ? size : 2;
+    fac = FAC_ST[fac] ? fac : 'aurel';
+    const key = size + ':' + fac;
+    if (stCache[key]) return stCache[key];
+    const F = FAC_ST[fac];
+    const sc = size === 1 ? 0.78 : size === 3 ? 1.18 : 1;
+    const core = new Mesh(), ring = new Mesh();
+    const hull = PAL.hull, hull2 = PAL.hull2, dark = PAL.dark, acc = PAL.accent;
+    // 중심 첨탑
+    cylY(core, 0, 0, -1.15 * sc, 1.65 * sc, 0.22 * sc, 0.13 * sc, 12, hull, { smooth: true, cap0: dark, cap1: acc, em1: 0.2 });
+    cylY(core, 0, 0, 1.55 * sc, 2.05 * sc, 0.07 * sc, 0.03 * sc, 8, dark, { cap1: F.light, em1: 0.55 });
+    core.light(0, 2.05 * sc, 0, 0.16 * sc);
+    // 주 서식 원반
+    torusArc(core, 0.62 * sc, 0.16 * sc, 0, Math.PI * 2, 20, 8, hull2, 0, 'xz');
+    cylY(core, 0, 0, -0.08 * sc, 0.28 * sc, 0.55 * sc, 0.58 * sc, 14, hull, { open: true });
+    cylY(core, 0, 0, -0.22 * sc, -0.08 * sc, 0.48 * sc, 0.55 * sc, 12, dark, { open: true });
+    // 아랫 모듈
+    if (size !== 1) {
+      torusArc(core, 0.42 * sc, 0.11 * sc, 0, Math.PI * 2, 16, 7, hull2, 0, 'xz');
+      cylY(core, 0, 0, -0.85 * sc, -0.48 * sc, 0.28 * sc, 0.36 * sc, 10, hull, { open: true });
+    }
+    if (size === 3) {
+      torusArc(core, 0.38 * sc, 0.06 * sc, 0, Math.PI * 2, 14, 6, dark, 0, 'xz');
+      // 두 번째 고리는 ring 메시에 높이만 다르게 — 아래 본링과 함께 돎
+    }
+    // 창
+    const winN = fac === 'aurel' ? 14 : 10;
+    for (let i = 0; i < winN; i++) {
+      const a = i / winN * Math.PI * 2 + 0.1;
+      core.port(Math.cos(a) * 0.60 * sc, 0.12 * sc, Math.sin(a) * 0.60 * sc, 1.6 * sc);
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2;
+      core.port(Math.cos(a) * 0.20 * sc, 0.9 * sc, Math.sin(a) * 0.20 * sc, 1.1 * sc);
+    }
+    // 도킹 베이 — 한쪽으로 튀어나와 궤도를 돌리면 분명히 자리가 바뀜
+    const bx = 0.95 * sc, by = -0.02 * sc;
+    core.emBox(bx, by, 0, 0.42 * sc, 0.20 * sc, 0.26 * sc, hull2, 0);
+    core.emBox(bx + 0.08 * sc, by, 0, 0.28 * sc, 0.15 * sc, 0.20 * sc, dark, 0);
+    core.emBox(bx + 0.32 * sc, by, 0, 0.06 * sc, 0.13 * sc, 0.17 * sc, F.mid, 0.2);
+    core.emBox(bx + 0.40 * sc, by, 0, 0.03 * sc, 0.10 * sc, 0.13 * sc, F.light, 0.8);
+    core.light(bx + 0.46 * sc, by, 0, 0.22 * sc);
+    core.emBox(bx, by + 0.22 * sc, 0, 0.36 * sc, 0.03 * sc, 0.28 * sc, acc, 0.15);
+    core.emBox(bx, by - 0.22 * sc, 0, 0.36 * sc, 0.03 * sc, 0.28 * sc, acc, 0.1);
+    // 반대편 통신 접시 — 비대칭
+    core.emBox(-0.85 * sc, 0.35 * sc, 0, 0.10 * sc, 0.08 * sc, 0.10 * sc, hull2, 0);
+    core.emBox(-1.02 * sc, 0.35 * sc, 0, 0.08 * sc, 0.02 * sc, 0.16 * sc, dark, 0);
+    core.emBox(-1.08 * sc, 0.35 * sc, 0, 0.03 * sc, 0.03 * sc, 0.03 * sc, F.light, 0.5);
+    // 살(스포크) — 본체에 붙여 고리만 돌아가게
+    const spokeN = size === 3 ? 6 : 4;
+    for (let i = 0; i < spokeN; i++) {
+      const a = i / spokeN * Math.PI * 2;
+      const x1 = Math.cos(a) * 0.62 * sc, z1 = Math.sin(a) * 0.62 * sc;
+      const x2 = Math.cos(a) * 1.28 * sc, z2 = Math.sin(a) * 1.28 * sc;
+      const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
+      const len = Math.hypot(x2 - x1, z2 - z1) / 2;
+      // 얇은 상자. 회전은 XZ
+      const ca = Math.cos(a), sa = Math.sin(a);
+      // 대략적 길이를 emBox로 (축 정렬이 아니므로 작은 세그먼트 여러 개)
+      for (let k = 0; k < 3; k++) {
+        const t = (k + 0.5) / 3;
+        const x = x1 + (x2 - x1) * t, z = z1 + (z2 - z1) * t;
+        core.emBox(x, 0.05 * sc, z, 0.045 * sc + 0.10 * sc * Math.abs(ca), 0.03 * sc, 0.045 * sc + 0.10 * sc * Math.abs(sa), hull2, 0);
+      }
+    }
+    // 세력별 디테일
+    if (fac === 'kastra') {
+      core.emBox(0.0, 0.55 * sc, 0.55 * sc, 0.12 * sc, 0.35 * sc, 0.12 * sc, hull2, 0);
+      core.emBox(0.0, 0.55 * sc, -0.55 * sc, 0.12 * sc, 0.35 * sc, 0.12 * sc, hull2, 0);
+      core.emBox(0.0, 0.85 * sc, 0.55 * sc, 0.06 * sc, 0.04 * sc, 0.06 * sc, acc, 0.25);
+      core.emBox(0.0, 0.85 * sc, -0.55 * sc, 0.06 * sc, 0.04 * sc, 0.06 * sc, acc, 0.25);
+    } else if (fac === 'nordin') {
+      core.emBox(0.45 * sc, -0.7 * sc, 0.45 * sc, 0.16 * sc, 0.14 * sc, 0.16 * sc, hull2, 0);
+      core.emBox(-0.45 * sc, -0.7 * sc, -0.45 * sc, 0.16 * sc, 0.14 * sc, 0.16 * sc, hull2, 0);
+    } else if (fac === 'raven') {
+      core.mast(0.18 * sc, 1.4 * sc, 0.12 * sc, 0.7 * sc, 0.018 * sc, dark);
+      core.mast(-0.08 * sc, 1.5 * sc, -0.16 * sc, 0.55 * sc, 0.014 * sc, dark);
+    } else if (fac === 'void') {
+      for (let i = 0; i < 5; i++) {
+        const a = i / 5 * Math.PI * 2;
+        core.spine(Math.cos(a) * 0.2 * sc, 1.3 * sc, Math.sin(a) * 0.2 * sc, 0.45 * sc, 0.03 * sc, dark);
+      }
+    } else {
+      core.mast(0, 1.9 * sc, 0, 0.35 * sc, 0.02 * sc, dark);
+    }
+    core.greeble(1100 + size * 17 + fac.length * 31, -0.4 * sc, 1.1 * sc, 0.5 * sc, 0.4 * sc, size === 3 ? 16 : 10, dark);
+
+    // 회전 고리
+    const RR = (size === 3 ? 1.72 : 1.52) * sc;
+    torusArc(ring, RR, (size === 1 ? 0.055 : 0.07) * sc, 0, Math.PI * 2, 24, 8, hull, 0, 'xz');
+    torusArc(ring, RR, 0.028 * sc, 0, Math.PI * 2, 20, 6, acc, 0.08, 'xz');
+    // 고리 위 집게·판
+    for (let i = 0; i < spokeN; i++) {
+      const a = (i + 0.5) / spokeN * Math.PI * 2;
+      ring.emBox(Math.cos(a) * RR, 0.0, Math.sin(a) * RR, 0.10 * sc, 0.06 * sc, 0.10 * sc, hull2, 0);
+      ring.emBox(Math.cos(a) * RR, 0.08 * sc, Math.sin(a) * RR, 0.04 * sc, 0.02 * sc, 0.04 * sc, F.light, 0.45);
+      ring.light(Math.cos(a) * RR, 0.1 * sc, Math.sin(a) * RR, 0.08 * sc);
+    }
+    if (size === 3) {
+      torusArc(ring, 1.05 * sc, 0.045 * sc, 0, Math.PI * 2, 18, 6, hull2, 0, 'xz');
+    }
+    if (fac === 'nordin') {
+      for (let i = 0; i < 4; i++) {
+        const a = i / 4 * Math.PI * 2 + 0.4;
+        ring.emBox(Math.cos(a) * RR, -0.12 * sc, Math.sin(a) * RR, 0.14 * sc, 0.08 * sc, 0.10 * sc, hull2, 0);
+      }
+    }
+    const pack = (m) => {
+      let R = 0; for (let i = 0; i < m.p.length; i += 3) R = Math.max(R, Math.hypot(m.p[i], m.p[i + 1], m.p[i + 2]));
+      return { m, R, tris: m.p.length / 9 };
+    };
+    return (stCache[key] = { core: pack(core), ring: pack(ring), tint: F.tint, key });
+  }
+  const gateCache = {};
+  function gateMeshes() {
+    if (gateCache.v1) return gateCache.v1;
+    const ivory = hex('#d6cfc4'), ivory2 = hex('#c4b8a8'), bronze = hex('#c49652'), bronzeD = hex('#6a5240');
+    const cyan = hex('#8ec8dc'), cyanD = hex('#3a6a80'), cyanH = hex('#d0eef6');
+    const body = new Mesh(), field = new Mesh();
+    const R = 1.18;
+    const armR = (t) => 0.095 + 0.07 * Math.sin(t * Math.PI);
+    // 두 초승달 팔 (위·아래 틈)
+    const deg = Math.PI / 180;
+    torusArc(body, R, armR, 18 * deg, 162 * deg, 18, 8, ivory, 0, 'xy');
+    torusArc(body, R, armR, 198 * deg, 342 * deg, 18, 8, ivory, 0, 'xy');
+    // 안쪽 청동 레일
+    const railR = (t) => 0.036 + 0.02 * Math.sin(t * Math.PI);
+    torusArc(body, R * 0.90, railR, 20 * deg, 160 * deg, 16, 6, bronze, 0.08, 'xy');
+    torusArc(body, R * 0.90, railR, 200 * deg, 340 * deg, 16, 6, bronze, 0.08, 'xy');
+    // 바깥 떠 있는 판
+    const floats = [
+      [40 * deg, 70 * deg], [110 * deg, 140 * deg], [220 * deg, 250 * deg], [290 * deg, 320 * deg],
+    ];
+    floats.forEach(([a, b], i) => {
+      torusArc(body, R * 1.22, 0.04, a, b, 8, 6, i % 2 ? ivory2 : ivory, 0, 'xy');
+    });
+    // 작은 부유 마디
+    for (let i = 0; i < 6; i++) {
+      const a = (i + 0.5) / 6 * Math.PI * 2;
+      const rr = R * 1.34;
+      body.emBox(Math.cos(a) * rr, Math.sin(a) * rr, 0, 0.06, 0.045, 0.035, bronzeD, 0);
+      if (i % 2 === 0) body.emBox(Math.cos(a) * rr, Math.sin(a) * rr, 0.04, 0.03, 0.03, 0.02, bronze, 0.2);
+    }
+    // 청록 결정 (팔 끝·중간)
+    const tips = [18, 162, 198, 342, 90, 270].map(d => d * deg);
+    tips.forEach((a, i) => {
+      const rr = R, s = i < 4 ? 0.075 : 0.095;
+      octa(body, Math.cos(a) * rr, Math.sin(a) * rr, 0, s, i < 4 ? cyan : cyanH, i < 4 ? 0.55 : 0.7);
+    });
+    // 문양 리브 (팔 겉면의 얇은 띠)
+    torusArc(body, R, 0.018, 30 * deg, 150 * deg, 14, 5, bronze, 0.12, 'xy');
+    torusArc(body, R, 0.018, 210 * deg, 330 * deg, 14, 5, bronze, 0.12, 'xy');
+
+    // 에너지 문 — 본체와 따로 그려 맥동을 줄 수 있게
+    discXY(field, R * 0.72, 20, cyanD, 0.28, 0);
+    discXY(field, R * 0.42, 16, cyan, 0.42, 0);
+    discXY(field, R * 0.16, 12, cyanH, 0.55, 0);
+    torusArc(field, R * 0.78, 0.018, 0, Math.PI * 2, 20, 6, cyan, 0.4, 'xy');
+    torusArc(field, R * 0.52, 0.012, 0, Math.PI * 2, 16, 5, cyanH, 0.5, 'xy');
+    field.light(0, 0, 0, 0.55);
+    field.light(0, 0, 0.02, 0.25);
+
+    const pack = (m) => {
+      let Rb = 0; for (let i = 0; i < m.p.length; i += 3) Rb = Math.max(Rb, Math.hypot(m.p[i], m.p[i + 1], m.p[i + 2]));
+      return { m, R: Rb, tris: m.p.length / 9 };
+    };
+    return (gateCache.v1 = { body: pack(body), field: pack(field), tint: [1.02, 0.99, 0.96] });
+  }
+  function liveUploadMd(key, md) {
+    if (L3.buf[key]) return L3.buf[key];
+    const gl = L3.gl, m = md.m;
+    const mk = (arr) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); return b; };
+    const gp = [], gr = [], gk = []; (m.glow || []).forEach(g => { gp.push(g[0], g[1], g[2]); gr.push(g[3]); gk.push(g[4] ? 1 : 0); });
+    return (L3.buf[key] = { p: mk(m.p), n: mk(m.n), c: mk(m.c), e: mk(m.e), gp: gp.length ? mk(gp) : null, gr: gr.length ? mk(gr) : null, gk: gk.length ? mk(gk) : null, count: m.p.length / 3, gcount: (m.glow || []).length, R: md.R });
+  }
+  function orbitMx(dist, camPitch, camYaw, spinY) {
+    const pitch = camPitch == null ? Math.PI / 2 : camPitch;
+    const cyaw = camYaw || 0;
+    const ct = Math.cos(pitch), st = Math.sin(pitch);
+    const sf = Math.sin(cyaw), cf = Math.cos(cyaw);
+    const ex = dist * ct * sf, ey = dist * ct * cf, ez = dist * st;
+    const upx = st * sf, upy = st * cf, upz = -ct;
+    const world = M4.mul(M4.rz(Math.PI / 2), M4.mul(M4.rx(Math.PI / 2), spinY ? M4.ry(spinY) : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]));
+    return M4.mul(M4.lookAt(ex, ey, ez, 0, 0, 0, upx, upy, upz), world);
+  }
+  const SC = { cv: null, ctx: null, key: '' };
+  function blitStruct(c, x, y, src, size, alpha, after, opts) {
+    c.save(); c.translate(x, y); c.globalAlpha = alpha; c.scale(1, -1);
+    c.drawImage(src, -size / 2, -size / 2, size, size);
+    c.restore();
+    if (after) after(c, x, y, size, opts);
+  }
+  function drawStruct(c, x, y, parts, opts) {
+    opts = opts || {};
+    if (!liveInit()) return false;
+    const gl = L3.gl; if (!gl) return false;
+    const size = opts.size || 64, alpha = opts.alpha == null ? 1 : opts.alpha;
+    const lang = opts.lightAng == null ? -0.7 : opts.lightAng;
+    const tint = opts.tint || [1, 1, 1];
+    const mobile = typeof window !== 'undefined' && window.innerWidth <= 820;
+    const cap = mobile ? 256 : 512;
+    const res = Math.max(mobile ? 128 : 160, Math.min(cap, Math.round((opts.res || size * 1.35) / 32) * 32));
+    const qYaw = Math.round((opts.camYaw || 0) * 48);
+    const qPitch = Math.round((opts.camPitch == null ? 1.57 : opts.camPitch) * 48);
+    const qSpin = parts.reduce((s, p) => s + Math.round((p.spinY || 0) * 24), 0);
+    const qTint = parts.map(p => (p.tint || tint).map(v => Math.round(v * 20)).join(',')).join('|');
+    const cacheKey = parts.map(p => p.key).join('+') + ':' + res + ':' + qYaw + ':' + qPitch + ':' + qSpin + ':' + qTint;
+    if (SC.cv && SC.key === cacheKey) {
+      blitStruct(c, x, y, SC.cv, size, alpha, opts.after, opts);
+      return true;
+    }
+    if (L3.cv.width !== res) { L3.cv.width = L3.cv.height = res; }
+    gl.viewport(0, 0, res, res); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const fov = 0.54;
+    let maxR = 0.8;
+    const uploaded = parts.map((p, i) => { const u = liveUploadMd(p.key, p.md); maxR = Math.max(maxR, u.R); return u; });
+    const dist = (maxR / Math.sin(fov / 2)) * (opts.distK || 1.28);
+    const P = M4.persp(fov, 1, 0.05, 50);
+    const attrB = (pr, name, buf, sizeN) => { const l = gl.getAttribLocation(pr, name); if (l < 0) return; gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, sizeN, gl.FLOAT, false, 0, 0); };
+    const el = 0.55;
+    const key = [Math.cos(lang) * 0.9, -Math.sin(lang) * 0.9, el];
+    const fill = [-Math.cos(lang) * 0.35, Math.sin(lang) * 0.2, 0.4];
+    const rimc = [0.42, 0.6, 0.88];
+    gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+    parts.forEach((p, i) => {
+      const u = uploaded[i];
+      const Mx = orbitMx(dist, opts.camPitch, opts.camYaw, p.spinY || 0);
+      gl.useProgram(L3.P1); attrB(L3.P1, 'p', u.p, 3); attrB(L3.P1, 'n', u.n, 3); attrB(L3.P1, 'c', u.c, 3); attrB(L3.P1, 'e', u.e, 1);
+      L3.uM.set(Mx); L3.uP.set(P);
+      gl.uniformMatrix4fv(gl.getUniformLocation(L3.P1, 'M'), false, L3.uM);
+      gl.uniformMatrix4fv(gl.getUniformLocation(L3.P1, 'P'), false, L3.uP);
+      L3.uKey.set(key); L3.uFill.set(fill); L3.uRim.set(rimc); L3.uTint.set(p.tint || tint);
+      gl.uniform3fv(gl.getUniformLocation(L3.P1, 'uKey'), L3.uKey);
+      gl.uniform3fv(gl.getUniformLocation(L3.P1, 'uFill'), L3.uFill);
+      gl.uniform3fv(gl.getUniformLocation(L3.P1, 'uRim'), L3.uRim);
+      gl.uniform3fv(gl.getUniformLocation(L3.P1, 'uTint'), L3.uTint);
+      const uf = gl.getUniformLocation(L3.P1, 'uFog'); if (uf) gl.uniform1f(uf, 0);
+      gl.disable(gl.BLEND); gl.depthMask(true);
+      gl.drawArrays(gl.TRIANGLES, 0, u.count);
+      if (u.gcount && u.gp) {
+        gl.useProgram(L3.P2); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
+        attrB(L3.P2, 'p', u.gp, 3); attrB(L3.P2, 'r', u.gr, 1); attrB(L3.P2, 'k', u.gk, 1);
+        gl.uniformMatrix4fv(gl.getUniformLocation(L3.P2, 'M'), false, L3.uM);
+        gl.uniformMatrix4fv(gl.getUniformLocation(L3.P2, 'P'), false, L3.uP);
+        gl.uniform1f(gl.getUniformLocation(L3.P2, 'S'), res * 7.5); gl.uniform1f(gl.getUniformLocation(L3.P2, 'T'), opts.t || 0);
+        gl.drawArrays(gl.POINTS, 0, u.gcount); gl.depthMask(true);
+      }
+    });
+    if (!SC.cv) { SC.cv = (typeof document !== 'undefined') ? document.createElement('canvas') : L3.cv; SC.ctx = SC.cv.getContext && SC.cv.getContext('2d'); }
+    if (SC.cv && SC.cv.width !== res) { SC.cv.width = SC.cv.height = res; if (SC.ctx) SC.ctx = SC.cv.getContext('2d'); }
+    if (SC.ctx) { SC.ctx.clearRect(0, 0, res, res); SC.ctx.drawImage(L3.cv, 0, 0); SC.key = cacheKey; }
+    blitStruct(c, x, y, L3.cv, size, alpha, opts.after, opts);
+    return true;
+  }
+  function reduced3d() { try { return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
+  function drawStation3D(c, x, y, opts) {
+    opts = opts || {};
+    const st = stationMeshes(opts.scale || 2, opts.faction || 'aurel');
+    const spin = reduced3d() ? 0 : (opts.t || 0) * 0.18;
+    const door = opts.door || 0;
+    return drawStruct(c, x, y, [
+      { key: 'stC:' + st.key, md: st.core, spinY: 0, tint: st.tint },
+      { key: 'stR:' + st.key, md: st.ring, spinY: spin, tint: st.tint },
+    ], Object.assign({}, opts, { tint: st.tint, after: door > 0.05 ? (ctx, px, py, sz) => {
+      ctx.save(); ctx.translate(px, py); ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(sz * 0.12, 0, 0, sz * 0.12, 0, sz * 0.22);
+      g.addColorStop(0, `rgba(255,200,130,${0.45 * door})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sz * 0.12, 0, sz * 0.22, 0, 7); ctx.fill(); ctx.restore();
+    } : null }));
+  }
+  function drawGate3D(c, x, y, opts) {
+    opts = opts || {};
+    const g = gateMeshes();
+    const reduce = reduced3d();
+    return drawStruct(c, x, y, [
+      { key: 'gtB:v1', md: g.body, spinY: 0, tint: g.tint },
+      { key: 'gtF:v1', md: g.field, spinY: 0, tint: [1.02, 1.04, 1.08] },
+    ], Object.assign({}, opts, { tint: g.tint, after: (ctx, px, py, sz, o) => {
+      // 정면일수록 문 빛무리를 조금 더. 옆에서 보면 가늘게.
+      const pitch = o.camPitch == null ? Math.PI / 2 : o.camPitch;
+      const yaw = o.camYaw || 0;
+      // 문 법선은 모델 +Z → 세계 +X(yaw=0 변환). 카메라 전방과 내적.
+      const ct = Math.cos(pitch), st = Math.sin(pitch);
+      const fx = -ct * Math.sin(yaw), fy = -ct * Math.cos(yaw), fz = -st;
+      // 세계 +X
+      const face = Math.abs(fx); // 0..1, 옆이면 0에 가깝고 수평 정면이면 큼. 위에서 보면 ct=0.
+      const k = Math.max(0.15, face * 0.75 + (1 - st) * 0.2);
+      const a = (reduce ? 0.16 : 0.14 + 0.10 * Math.sin((o.t || 0) * 2.1)) * (0.55 + k);
+      ctx.save(); ctx.translate(px, py); ctx.globalCompositeOperation = 'lighter';
+      const rx = sz * (0.16 + 0.16 * k), ry = sz * 0.20;
+      const grd = ctx.createRadialGradient(0, 0, 0, 0, 0, Math.max(rx, ry));
+      grd.addColorStop(0, `rgba(190,230,245,${a * 0.85})`);
+      grd.addColorStop(0.45, `rgba(80,160,190,${a * 0.35})`);
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grd; ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, 7); ctx.fill();
+      ctx.restore();
+    } }));
+  }
+
   // 화면의 자리(host)에 3D 보기를 붙임 — 화면을 다시 그려도 같은 캔버스를 다시 붙여서 WebGL을 새로 만들지 않음
 
   // ---------- 도킹 연출: 격납고 안으로 들어오는 함선 (고정 카메라, 각도만 회전) ----------
@@ -809,6 +1188,6 @@ void main(){
       host.classList.toggle('flat', !V.ok); if (!V.raf) { V.last = 0; V.raf = requestAnimationFrame(draw); } },
     pose(yaw, pitch, zoom) { if (yaw != null) V.yaw = yaw; if (pitch != null) V.pitch = pitch; if (zoom != null) V.zoom = zoom; V.vyaw = V.vpitch = 0; V.idleAt = 1e15; },
     info: () => ({ ok: V.ok, type: V.type, frames: V.frames, yaw: V.yaw, pitch: V.pitch, zoom: V.zoom, tris: V.type ? model(V.type).tris : 0, mounted: !!(V.cv && V.cv.isConnected) }),
-    model, KIND, drawSprite, spriteSheet, enhanceFrame, drawLive, liveOk: () => liveInit(), drawDockCine, cineOk: () => cineInit(), BAKE_N, LIVE_S,
+    model, KIND, drawSprite, spriteSheet, enhanceFrame, drawLive, liveOk: () => liveInit(), drawDockCine, cineOk: () => cineInit(), BAKE_N, LIVE_S, drawStation: drawStation3D, drawGate: drawGate3D, stationMeshes, gateMeshes,
   };
 })(typeof window !== 'undefined' ? window.G : globalThis.G);

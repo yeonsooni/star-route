@@ -149,8 +149,13 @@
     const g = c.createRadialGradient(0, 0, R * 0.92, 0, 0, R * 1.12); g.addColorStop(0, 'rgba(180,200,230,0.10)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     c.fillStyle = g; c.beginPath(); c.arc(0, 0, R * 1.12, 0, 7); c.fill(); c.restore();
   };
-  // 기지: 천천히 도는 궤도 기지 + 출입구가 열리면 따뜻한 불빛
+  // 기지·관문: 궤도 카메라 각도로 실시간 3D. WebGL이 없거나 너무 작으면 예전 그림.
   Art.drawStation = (c, x, y, R, door, t) => {
+    const S = Math.max(24, R * 2.7);
+    if (R >= 14 && G.Ship3D && G.Ship3D.drawStation && G.Ship3D.drawStation(c, x, y, {
+      size: S, door: door || 0, t: t || 0, faction: Art.stOwner || 'aurel', scale: Art.stSize || 2,
+      camPitch: Art.camPitch, camYaw: Art.camYaw, lightAng: Art.lightAng || -0.7,
+    })) return;
     const im = IMG.station; if (!im) return old.station(c, x, y, R, door, t);
     const D = R * 2.7; c.save(); c.translate(x, y); c.rotate((t || 0) * 0.015); c.drawImage(im, -D / 2, -D / 2, D, D);
     const o = G.clamp(door || 0, 0, 1);
@@ -158,6 +163,10 @@
     c.restore();
   };
   Art.drawGate = (c, x, y, R, t) => {
+    const S = Math.max(24, R * 2.5);
+    if (R >= 14 && G.Ship3D && G.Ship3D.drawGate && G.Ship3D.drawGate(c, x, y, {
+      size: S, t: t || 0, camPitch: Art.camPitch, camYaw: Art.camYaw, lightAng: Art.lightAng || -0.7,
+    })) return;
     const im = IMG.gate; if (!im) return old.gate(c, x, y, R, t);
     const D = R * 2.3; c.save(); c.translate(x, y); c.rotate((t || 0) * 0.05); c.drawImage(im, -D / 2, -D / 2, D, D); c.restore();
   };

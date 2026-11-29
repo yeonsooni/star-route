@@ -843,7 +843,7 @@
         c.font = '12px ' + FONT; labelAt(c, p, `${e.name} · ${G.ptypeOf(e.ptype).name}`, rad + 18, '#e8c9a0', W, H);
         G.Art.zoomS = prevZS; return;
       }
-      if (e.kind === 'station') { let door = 0; if (SP.docking) door = dk < 0.7 ? Math.min(1, dk / 0.35) : Math.max(0, 1 - (dk - 0.7) / 0.3); else if (SP.undocking) door = uk < 0.6 ? Math.min(1, uk / 0.2) : Math.max(0, 1 - (uk - 0.6) / 0.4); G.Art.drawStation(c, x, y, Math.max(8, r), door, T); }
+      if (e.kind === 'station') { let door = 0; if (SP.docking) door = dk < 0.7 ? Math.min(1, dk / 0.35) : Math.max(0, 1 - (dk - 0.7) / 0.3); else if (SP.undocking) door = uk < 0.6 ? Math.min(1, uk / 0.2) : Math.max(0, 1 - (uk - 0.6) / 0.4); const ST = e.ref && G.stations[e.ref]; G.Art.stOwner = ST && ST.owner; G.Art.stSize = ST && ST.size; G.Art.drawStation(c, x, y, Math.max(8, r), door, T); G.Art.stOwner = G.Art.stSize = null; }
       else if (e.kind === 'gate') G.Art.drawGate(c, x, y, Math.max(8, r), T);
       else if (e.kind === 'roid') { const k0 = G.hash(e.id); c.fillStyle = G.ores[e.ore].color; c.beginPath(); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; const kk = 0.72 + ((G.hash(e.id + i) % 100) / 100) * 0.4; c.lineTo(x + Math.cos(a) * rr * kk, y + Math.sin(a) * rr * kk); } c.closePath(); c.fill(); c.fillStyle = 'rgba(0,0,0,0.45)'; c.beginPath(); c.arc(x + rr * 0.25, y + rr * 0.2, rr * 0.55, 0, 7); c.fill(); if (k0 % 3 === 0) { c.fillStyle = 'rgba(255,255,255,0.25)'; c.fillRect(x - rr * 0.3, y - rr * 0.35, 2, 2); } }
       else if (e.kind === 'npc') { const a = Math.hypot(e.vx, e.vy) > 3 ? Math.atan2(e.vy, e.vx) : 0; const sc = { f: 0.9, d: 1.1, c: 1.4, bc: 1.7, bs: 2.1 }[e.tier] || 1; G.Art._nid = e.id; G.Art.trailAng = headingAng(cam, e.x, e.y, a); G.Art.drawShip(c, x, y, a, sc, e.navy ? 'navy' : e.faction === 'void' ? 'void' : 'raven', T); G.Art.trailAng = null; G.Art._nid = null; if (e.flee != null) { c.strokeStyle = '#ffb000'; c.setLineDash([3, 3]); strokeRing(c, cam, e.x, e.y, (rr + 10) / Math.max(p.scale, 1e-6)); c.setLineDash([]); } }
@@ -1268,7 +1268,11 @@
     for (let i = 0; i < 120; i++) { const r = G.srand(i * 13 + 5); c.fillStyle = `rgba(255,246,230,${0.2 + r() * 0.6})`; c.fillRect(r() * W, r() * H, 1.3, 1.3); }
     const sys = S.loc.sys; const star = G.starOf(sys); G.Art.drawStar(c, W * 0.9, H * 0.25, 26 * star.size, star, 0);
     const p = G.celestials(sys).find(x => x.kind === 'planet'); if (p) G.Art.drawPlanet(c, W * 0.18, H * 1.25, H * 0.95, p.ptype, sys * 10 + p.ref, -0.6);
+    const dockSt = S.loc.station && G.stations[S.loc.station];
+    G.Art.stOwner = dockSt && dockSt.owner; G.Art.stSize = dockSt && dockSt.size;
+    G.Art.camPitch = 0.95; G.Art.camYaw = 0.55;
     G.Art.drawStation(c, W * 0.55, H * 0.5, 44, 0, 0);
+    G.Art.stOwner = G.Art.stSize = null; G.Art.camPitch = null; G.Art.camYaw = null;
     const sh = G.activeShip(S); if (sh) G.Art.drawShip(c, W * 0.55 + 110, H * 0.52, Math.PI, 1.6, 'player', 0);
     c.font = '11px ' + FONT; c.fillStyle = '#ffc68a'; c.fillText(`${G.stations[S.loc.station].name} · 정박 중 · ${star.name}`, 10, H - 10);
   }
