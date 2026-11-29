@@ -1205,14 +1205,22 @@ vec3 c=vk>0.5?vec3(1.0,0.84,0.55):vec3(0.55,0.82,1.0);gl_FragColor=vec4(c*a+vec3
       // 세계 +X
       const face = Math.abs(fx); // 0..1, 옆이면 0에 가깝고 수평 정면이면 큼. 위에서 보면 ct=0.
       const k = Math.max(0.15, face * 0.75 + (1 - st) * 0.2);
-      const a = (reduce ? 0.16 : 0.14 + 0.10 * Math.sin((o.t || 0) * 2.1)) * (0.55 + k);
+      const flux = o.flux || 0;
+      const a = (reduce ? 0.16 : 0.14 + 0.10 * Math.sin((o.t || 0) * 2.1)) * (0.55 + k) * (1 + 1.8 * flux);
       ctx.save(); ctx.translate(px, py); ctx.globalCompositeOperation = 'lighter';
-      const rx = sz * (0.16 + 0.16 * k), ry = sz * 0.20;
+      const rx = sz * (0.16 + 0.16 * k + 0.12 * flux), ry = sz * (0.20 + 0.18 * flux);
       const grd = ctx.createRadialGradient(0, 0, 0, 0, 0, Math.max(rx, ry));
-      grd.addColorStop(0, `rgba(190,230,245,${a * 0.85})`);
+      grd.addColorStop(0, `rgba(210,240,255,${Math.min(0.95, a * 0.85 + 0.25 * flux)})`);
       grd.addColorStop(0.45, `rgba(80,160,190,${a * 0.35})`);
       grd.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = grd; ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, 7); ctx.fill();
+      if (flux > 0.08) {
+        const beam = ctx.createLinearGradient(0, -ry * 1.6, 0, ry * 1.6);
+        beam.addColorStop(0, 'rgba(0,0,0,0)');
+        beam.addColorStop(0.5, `rgba(190,230,255,${0.35 * flux})`);
+        beam.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = beam; ctx.fillRect(-sz * 0.05, -ry * 1.6, sz * 0.1, ry * 3.2);
+      }
       ctx.restore();
     } }));
   }

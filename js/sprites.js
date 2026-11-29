@@ -166,7 +166,7 @@
   Art.drawGate = (c, x, y, R, t) => {
     const S = Math.max(24, R * 2);
     if (R >= 14 && G.Ship3D && G.Ship3D.drawGate && G.Ship3D.drawGate(c, x, y, {
-      size: S, t: t || 0, style: Art.stStyle || 'frontier',
+      size: S, t: t || 0, style: Art.stStyle || 'frontier', flux: Art.gateFlux || 0,
       camPitch: Art.camPitch, camYaw: Art.camYaw, lightAng: Art.lightAng || -0.7,
     })) return;
     const im = IMG.gate; if (!im) return old.gate(c, x, y, R, t);

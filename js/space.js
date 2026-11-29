@@ -93,7 +93,8 @@
     return list;
   };
 
-  G.arrive = (sp, celId) => {
+  G.arrive = (sp, celId, opts) => {
+    opts = opts || {};
     const s = sp.s; const key = sp.sys + '|' + celId;
     sp.cel = celId; sp.targets = []; sp.locking = {}; sp.active = null; sp.fx = [];
     sp.mods.forEach(m => { m.on = false; m.tgt = null; });
@@ -147,22 +148,26 @@
       G.gridCache[key] = ents;
     }
     sp.ents = ents;
-    // 플레이어 위치: 기지·관문 겉면 밖으로, 겹치지 않게
-    const ang = G.rand() * 6.28;
-    const stE = ents.find(e => e.kind === 'station');
-    const gtE = ents.find(e => e.kind === 'gate');
-    const off = info.kind === 'station' && stE ? stE.r + 3000
-      : info.kind === 'gate' && gtE ? gtE.r + 2000
-      : { belt: 1500, anom: 26000, mission: 24000, data: 15000, relic: 15000, combat: 25000 }[info.kind] || 0;
-    pl.x = Math.cos(ang) * off; pl.y = Math.sin(ang) * off;
-    if (info.kind === 'belt') { pl.x = -6000; pl.y = -2000; }
+    // 플레이어 위치: 기지·관문 겉면 밖으로, 겹치지 않게. 관문 통과 연출 중에는 자리를 유지한다.
+    if (!opts.preserve) {
+      const ang = G.rand() * 6.28;
+      const stE = ents.find(e => e.kind === 'station');
+      const gtE = ents.find(e => e.kind === 'gate');
+      const off = info.kind === 'station' && stE ? stE.r + 3000
+        : info.kind === 'gate' && gtE ? gtE.r + 2000
+        : { belt: 1500, anom: 26000, mission: 24000, data: 15000, relic: 15000, combat: 25000 }[info.kind] || 0;
+      pl.x = Math.cos(ang) * off; pl.y = Math.sin(ang) * off;
+      if (info.kind === 'belt') { pl.x = -6000; pl.y = -2000; }
+    }
     if (info.kind !== 'anom') sp.wave2 = null;
     sp.clearedKey = null;
     s.loc = { docked: false, sys: sp.sys, cel: celId };
-    sp.intent = null;
-    if (sp.afterWarp && sp.afterWarp.type === 'dock' && info.kind === 'station') { const stE = ents.find(e => e.kind === 'station'); if (stE) sp.intent = { type: 'dock', id: stE.id }; }
-    sp.afterWarp = null;
-    sp.events.push({ type: 'arrive', info });
+    const pending = sp.afterWarp;
+    if (!opts.preserve) sp.intent = null;
+    if (!opts.preserve && pending && pending.type === 'dock' && info.kind === 'station') { const stE2 = ents.find(e => e.kind === 'station'); if (stE2) sp.intent = { type: 'dock', id: stE2.id }; }
+    if (!opts.preserve && pending && pending.type === 'jump' && info.kind === 'gate') { const gE = ents.find(e => e.kind === 'gate'); if (gE) sp.intent = { type: 'jump', id: gE.id }; }
+    if (!opts.preserve) sp.afterWarp = null;
+    if (!opts.silent) sp.events.push({ type: 'arrive', info });
   };
 
   G.siteLoot = (kind, cls) => {
@@ -198,7 +203,7 @@
   G.scrammed = (sp) => (sp.pl.fx.scram || 0) > sp.t;
   G.cmdWarp = (sp, celId) => {
     if (sp.warp) return { ok: false, msg: '이미 워프 중입니다.' };
-    if (sp.docking || sp.undocking) return { ok: false, msg: '잠시만요, 기지 출입 중이에요.' };
+    if (sp.docking || sp.undocking || sp.gating) return { ok: false, msg: '잠시만요, 기지·관문 출입 중이에요.' };
     sp.afterWarp = null; sp.intent = null;
     if (G.scrammed(sp)) return { ok: false, msg: '워프 교란을 받고 있어 워프할 수 없습니다!' };
     if (celId === sp.cel) return { ok: false, msg: '이미 이곳에 있습니다.' };
@@ -214,24 +219,47 @@
     const g = sp.ents.find(e => e.kind === 'gate'); if (!g) return { ok: false, msg: '근처에 관문이 없습니다.' };
     if (G.dist(sp.pl, g) > G.jumpRange(g)) return { ok: false, msg: '관문 가까이 접근하세요.' };
     if (sp.warp) return { ok: false, msg: '워프 중입니다.' };
+    if (sp.docking || sp.undocking || sp.gating) return { ok: false, msg: '잠시만요, 기지·관문 출입 중이에요.' };
     const from = sp.sys, to = g.ref;
-    G.saveHp(sp);
     const allow = G.canJumpTo ? G.canJumpTo(sp.s, from, to) : { ok: true };
     if (!allow.ok) return allow;
-    sp.sys = to; G.gridCache = {}; G.ensureSites(sp.s, to); sp.s.visited[to] = true;
-    if (G.revealSystem) G.revealSystem(sp.s, to);
-    G.arrive(sp, 'gt:' + from);
-    const S = G.systems[to]; const cls = G.secClass(S.sec);
-    G.say(sp, `${S.name} 성계로 점프했습니다. (보안 ${G.secText(S.sec)} · ${G.regions[S.region].name})`, cls === 'high' ? 'info' : 'warn');
-    // 관문 매복 / 해군 적대
-    const amb = { high: 0, low: 0.12, null: 0.2 }[cls];
-    const pir = G.regions[S.region].pirate;
-    if (G.rand() < amb) { const tiers = cls === 'low' ? ['f', 'd'] : ['c', 'd', 'f']; tiers.forEach(t => sp.ents.push(G.makeNpc(t, pir, sp.pl.x + 6000 + G.rand() * 4000, sp.pl.y + G.rand() * 6000, cls === 'low' ? 1.1 : 1.3))); G.say(sp, '관문에 해적이 매복하고 있습니다!', 'bad'); }
-    const owner = G.regions[S.region].faction;
-    if (cls === 'high' && G.factions[owner].kind === 'empire' && (sp.s.standings[owner] || 0) <= -5) { ['c', 'c'].forEach(t => { const n = G.makeNpc(t, 'navy', sp.pl.x + 5000, sp.pl.y + 3000, 1.5); n.name = G.pirateNames.navy[t]; n.faction = owner; n.navy = true; sp.ents.push(n); }); G.say(sp, `${G.factions[owner].name} 해군이 당신을 적으로 간주합니다!`, 'bad'); }
-    sp.events.push({ type: 'jump', to });
+    const dir = Math.atan2(g.y - sp.pl.y, g.x - sp.pl.x);
+    const name = (G.sysLabel ? G.sysLabel(sp.s, to) : G.systems[to].name);
+    sp.intent = null; sp.cmd = { type: 'stop' }; sp.afterWarp = null;
+    sp.gating = { phase: 'enter', t: 0, durEnter: 2.2, durExit: 2.0, from, to, dir, name, gx: g.x, gy: g.y, sx: sp.pl.x, sy: sp.pl.y };
     return { ok: true };
   };
+  // 이동 목록의 관문: 그곳으로 워프한 뒤 관문을 통과해 점프한다. 이미 그 관문에 있으면 바로 진입.
+  G.cmdGateTravel = (sp, celId) => {
+    if (sp.gating) return { ok: false, msg: '이미 관문을 통과하는 중입니다.' };
+    if (celId === sp.cel) return G.cmdJump(sp);
+    const dest = G.celInfo(sp, celId); if (!dest || dest.kind !== 'gate') return { ok: false, msg: '관문이 아닙니다.' };
+    const r = G.cmdWarp(sp, celId);
+    if (r.ok) sp.afterWarp = { type: 'jump' };
+    return r;
+  };
+  function finishJumpTransit(sp) {
+    const g = sp.gating; if (!g) return;
+    const from = g.from, to = g.to;
+    G.saveHp(sp);
+    sp.sys = to; G.gridCache = {}; G.ensureSites(sp.s, to); sp.s.visited[to] = true;
+    if (G.revealSystem) G.revealSystem(sp.s, to);
+    G.arrive(sp, 'gt:' + from, { preserve: true, silent: true });
+    const gt = sp.ents.find(e => e.kind === 'gate');
+    const dir = g.dir, rr = (gt && gt.r) || G.gateR();
+    const sx = Math.cos(dir) * -rr * 0.12, sy = Math.sin(dir) * -rr * 0.12;
+    const tx = Math.cos(dir) * (rr + 2000), ty = Math.sin(dir) * (rr + 2000);
+    sp.pl.x = sx; sp.pl.y = sy; sp.pl.vx = sp.pl.vy = 0;
+    sp.gating = { phase: 'exit', t: 0, durExit: g.durExit || 2.0, from, to, dir, name: g.name, gx: 0, gy: 0, sx, sy, tx, ty };
+    const S = G.systems[to]; const cls = G.secClass(S.sec);
+    G.say(sp, `${S.name} 성계로 점프했습니다. (보안 ${G.secText(S.sec)} · ${G.regions[S.region].name})`, cls === 'high' ? 'info' : 'warn');
+    sp.events.push({ type: 'gateTransit', to });
+    const amb = { high: 0, low: 0.12, null: 0.2 }[cls];
+    const pir = G.regions[S.region].pirate;
+    if (G.rand() < amb) { const tiers = cls === 'low' ? ['f', 'd'] : ['c', 'd', 'f']; tiers.forEach(t => sp.ents.push(G.makeNpc(t, pir, tx + 4000 + G.rand() * 4000, ty + G.rand() * 6000, cls === 'low' ? 1.1 : 1.3))); G.say(sp, '관문에 해적이 매복하고 있습니다!', 'bad'); }
+    const owner = G.regions[S.region].faction;
+    if (cls === 'high' && G.factions[owner].kind === 'empire' && (sp.s.standings[owner] || 0) <= -5) { ['c', 'c'].forEach(t => { const n = G.makeNpc(t, 'navy', tx + 5000, ty + 3000, 1.5); n.name = G.pirateNames.navy[t]; n.faction = owner; n.navy = true; sp.ents.push(n); }); G.say(sp, `${G.factions[owner].name} 해군이 당신을 적으로 간주합니다!`, 'bad'); }
+  }
   G.canDock = (sp) => { const st = sp.ents.find(e => e.kind === 'station'); return st && G.dist(sp.pl, st) <= G.dockRange(st) ? st : null; };
   G.cmdDock = (sp) => {
     const st = G.canDock(sp); if (!st) return { ok: false, msg: '기지 3,500m 이내로 접근하세요.' };
@@ -298,6 +326,27 @@
     const s = sp.s, pl = sp.pl; sp.t += dt;
     if (sp.dead) return;
     if (sp.arrFx > 0) sp.arrFx = Math.max(0, sp.arrFx - dt / 1.2);
+    if (sp.gating) {
+      const g = sp.gating; g.t += dt;
+      if (g.phase === 'enter') {
+        const p = G.clamp(g.t / (g.durEnter || 2.2), 0, 1); const e = p * p * (3 - 2 * p);
+        const nx = g.sx + (g.gx - g.sx) * e, ny = g.sy + (g.gy - g.sy) * e;
+        pl.vx = (nx - pl.x) / Math.max(dt, 1e-6); pl.vy = (ny - pl.y) / Math.max(dt, 1e-6); pl.x = nx; pl.y = ny;
+        regen(sp, dt);
+        if (g.t >= (g.durEnter || 2.2)) finishJumpTransit(sp);
+        return;
+      }
+      const p = G.clamp(g.t / (g.durExit || 2.0), 0, 1); const e = 1 - Math.pow(1 - p, 2);
+      const nx = g.sx + (g.tx - g.sx) * e, ny = g.sy + (g.ty - g.sy) * e;
+      pl.vx = (nx - pl.x) / Math.max(dt, 1e-6); pl.vy = (ny - pl.y) / Math.max(dt, 1e-6); pl.x = nx; pl.y = ny;
+      regen(sp, dt);
+      if (g.t >= (g.durExit || 2.0)) {
+        const to = g.to;
+        sp.gating = null; pl.vx *= 0.25; pl.vy *= 0.25; sp.arrFx = 1;
+        sp.events.push({ type: 'jump', to });
+      }
+      return;
+    }
     if (sp.docking) {
       const d = sp.docking; d.t += dt; const p = G.clamp(d.t / d.dur, 0, 1); const e = p * p * (3 - 2 * p);
       const nx = d.fx * (1 - e), ny = d.fy * (1 - e); pl.vx = (nx - pl.x) / dt; pl.vy = (ny - pl.y) / dt; pl.x = nx; pl.y = ny;
@@ -325,7 +374,7 @@
       if (sp.warp && sp.warp.phase === 'warp') { regen(sp, dt); return; }
     }
     // 한 번 누르기 행동
-    if (sp.intent && !sp.warp) doIntent(sp);
+    if (sp.intent && !sp.warp && !sp.gating) doIntent(sp);
     // 이동
     move(sp, pl, dt);
     // 표적 조준
@@ -381,7 +430,7 @@
       G.say(sp, '해적 증원군이 도착했습니다!', 'warn'); sp.cleared = false;
     } else if (!hostilesLeft && sp.clearedKey !== sp.cel) checkCleared(sp);
     // 자동 항행
-    if (sp.ap && !sp.warp) autopilot(sp);
+    if (sp.ap && !sp.warp && !sp.gating) autopilot(sp);
     sp.fx.forEach(f => f.t -= dt); sp.fx = sp.fx.filter(f => f.t > 0);
   };
   function regen(sp, dt) { const pl = sp.pl; pl.cap = Math.min(pl.st.cap, pl.cap + pl.st.capRegen * dt); }
@@ -483,7 +532,7 @@
   const ensureLock = (sp, e) => { if (!sp.targets.includes(e.id) && sp.locking[e.id] == null) { if (sp.targets.length + Object.keys(sp.locking).length >= sp.pl.st.maxT) G.unlock(sp, sp.targets[0]); G.lock(sp, e.id); } return sp.targets.includes(e.id); };
   G.setIntent = (sp, type, id) => {
     const e = G.byId(sp, id); if (!e) return { ok: false, msg: '대상이 없어요.' };
-    if (sp.warp || sp.docking || sp.undocking) return { ok: false, msg: '지금은 할 수 없어요.' };
+    if (sp.warp || sp.docking || sp.undocking || sp.gating) return { ok: false, msg: '지금은 할 수 없어요.' };
     if (type === 'mine' && !modsOf(sp, ['mine']).length) return { ok: false, msg: '채굴 레이저가 없어요. 장착 메뉴에서 달아 주세요.' };
     if (type === 'attack' && !modsOf(sp, ['turret', 'missile']).length) return { ok: false, msg: '무기가 없어요.' };
     if (type === 'hack') { const site = e.site; if (!modsOf(sp, ['analyzer']).some(x => x.A.site === site)) return { ok: false, msg: site === 'data' ? '데이터 분석기가 필요해요.' : '유물 분석기가 필요해요.' }; }
@@ -528,7 +577,7 @@
   }
   // 기지로 돌아가기: 워프 → 자동 도킹 (기지 없는 성계면 가까운 기지로 자동 항행)
   G.goHome = (sp) => {
-    const s = sp.s; if (sp.warp || sp.docking || sp.undocking) return { ok: false, msg: '지금은 할 수 없어요.' };
+    const s = sp.s; if (sp.warp || sp.docking || sp.undocking || sp.gating) return { ok: false, msg: '지금은 할 수 없어요.' };
     const here = G.systems[sp.sys].stations;
     if (!here.length) {
       const st = Object.keys(G.stations).sort((a, b) => G.jumps(sp.sys, G.stations[a].sys) - G.jumps(sp.sys, G.stations[b].sys))[0];
