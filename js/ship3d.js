@@ -372,11 +372,11 @@ const vec3 uL=vec3(-0.7,0.38,0.45);const vec3 uL2=vec3(0.55,0.12,-0.35);const ve
 void main(){` + LIGHT + `gl_FragColor=vec4(pow(min(col,vec3(1.0)),vec3(1.0)),1.0);}`;
   const FS_LIVE = `precision mediump float;varying vec3 vN;varying vec3 vC;varying float vE;varying vec3 vP;varying vec3 vPo;
 ` + LIGHT_FN + `
-uniform vec3 uKey;uniform vec3 uFill;uniform vec3 uRim;uniform vec3 uTint;uniform float uFog;
-void main(){vec3 uL=uKey;vec3 uL2=uFill;` + LIGHT + `float fog=1.0-exp(-length(vP)*uFog);col=mix(col,vec3(0.05,0.06,0.09),clamp(fog,0.0,0.5));gl_FragColor=vec4(min(col,vec3(1.0)),1.0);}`;
-  const GVS = `attribute vec3 p;attribute float r;attribute float k;uniform mat4 M;uniform mat4 P;uniform float S;uniform float T;varying float vk;
-void main(){vec4 w=M*vec4(p,1.0);gl_Position=P*w;vk=k;float fl=k>0.5?(0.75+0.25*sin(T*3.0+p.x*9.0)):(0.9+0.1*sin(T*9.0+p.y*20.0));gl_PointSize=max(2.0,S*r*fl/(-w.z));}`;
-  const GFS = `precision mediump float;varying float vk;void main(){vec2 q=gl_PointCoord-0.5;float d=length(q)*2.0;float a=pow(max(0.0,1.0-d),2.0);float core=pow(max(0.0,1.0-d*1.7),3.2);
+uniform vec3 uKey;uniform vec3 uFill;uniform vec3 uRim;uniform vec3 uTint;uniform float uFog;uniform vec2 uSlice;
+void main(){if(uSlice.y>uSlice.x&&(vP.z<uSlice.x||vP.z>=uSlice.y))discard;vec3 uL=uKey;vec3 uL2=uFill;` + LIGHT + `float fog=1.0-exp(-length(vP)*uFog);col=mix(col,vec3(0.05,0.06,0.09),clamp(fog,0.0,0.5));gl_FragColor=vec4(min(col,vec3(1.0)),1.0);}`;
+  const GVS = `attribute vec3 p;attribute float r;attribute float k;uniform mat4 M;uniform mat4 P;uniform float S;uniform float T;varying float vk;varying float vz;
+void main(){vec4 w=M*vec4(p,1.0);gl_Position=P*w;vk=k;vz=w.z;float fl=k>0.5?(0.75+0.25*sin(T*3.0+p.x*9.0)):(0.9+0.1*sin(T*9.0+p.y*20.0));gl_PointSize=max(2.0,S*r*fl/(-w.z));}`;
+  const GFS = `precision mediump float;varying float vk;varying float vz;uniform vec2 uSlice;void main(){if(uSlice.y>uSlice.x&&(vz<uSlice.x||vz>=uSlice.y))discard;vec2 q=gl_PointCoord-0.5;float d=length(q)*2.0;float a=pow(max(0.0,1.0-d),2.0);float core=pow(max(0.0,1.0-d*1.7),3.2);
 vec3 c=vk>0.5?vec3(1.0,0.84,0.55):vec3(0.55,0.82,1.0);gl_FragColor=vec4(c*a+vec3(0.95,0.97,1.0)*core,a+core);}`;
 
     function prog(gl, vs, fs) { const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
@@ -1125,7 +1125,8 @@ vec3 c=vk>0.5?vec3(1.0,0.84,0.55):vec3(0.55,0.82,1.0);gl_FragColor=vec4(c*a+vec3
     const qSpin = parts.reduce((s, p) => s + Math.round((p.spinY || 0) * 24), 0);
     const qTint = parts.map(p => (p.tint || tint).map(v => Math.round(v * 20)).join(',')).join('|');
     const cacheKey = parts.map(p => p.key).join('+') + ':' + res + ':' + qYaw + ':' + qPitch + ':' + qSpin + ':' + qTint;
-    if (SC.cv && SC.key === cacheKey) {
+    const sliced = !!opts.slice;
+    if (!sliced && SC.cv && SC.key === cacheKey) {
       blitStruct(c, x, y, SC.cv, size, alpha, opts.after, opts);
       return true;
     }
@@ -1136,6 +1137,14 @@ vec3 c=vk>0.5?vec3(1.0,0.84,0.55):vec3(0.55,0.82,1.0);gl_FragColor=vec4(c*a+vec3
     const uploaded = parts.map((p, i) => { const u = liveUploadMd(p.key, p.md); maxR = Math.max(maxR, u.R); return u; });
     const dist = (maxR / Math.sin(fov / 2)) * (opts.distK || 1.28);
     const P = M4.persp(fov, 1, 0.05, 50);
+    // 깊이 자르기: 카메라 앞뒤 거리(세계 m, +가 먼 쪽)로 [far, near) 구간의 조각만 그림 → 사이에 함선을 끼워 넣을 수 있음
+    let sLo = 0, sHi = 0;
+    if (sliced) {
+      const um = (2 * dist * Math.tan(fov / 2) / size) * (opts.pxScale || 1); // 세계 1m 당 모델 단위
+      sLo = opts.slice.far == null ? -1e5 : -dist - opts.slice.far * um;
+      sHi = opts.slice.near == null ? 1e5 : -dist - opts.slice.near * um;
+      if (!(sHi > sLo)) sHi = sLo + 1e-4;
+    }
     const attrB = (pr, name, buf, sizeN) => { const l = gl.getAttribLocation(pr, name); if (l < 0) return; gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, sizeN, gl.FLOAT, false, 0, 0); };
     const el = 0.55;
     const key = [Math.cos(lang) * 0.9, -Math.sin(lang) * 0.9, el];
@@ -1155,6 +1164,7 @@ vec3 c=vk>0.5?vec3(1.0,0.84,0.55):vec3(0.55,0.82,1.0);gl_FragColor=vec4(c*a+vec3
       gl.uniform3fv(gl.getUniformLocation(L3.P1, 'uRim'), L3.uRim);
       gl.uniform3fv(gl.getUniformLocation(L3.P1, 'uTint'), L3.uTint);
       const uf = gl.getUniformLocation(L3.P1, 'uFog'); if (uf) gl.uniform1f(uf, 0);
+      const us1 = gl.getUniformLocation(L3.P1, 'uSlice'); if (us1) gl.uniform2f(us1, sLo, sHi);
       gl.disable(gl.BLEND); gl.depthMask(true);
       gl.drawArrays(gl.TRIANGLES, 0, u.count);
       if (u.gcount && u.gp) {
@@ -1163,9 +1173,13 @@ vec3 c=vk>0.5?vec3(1.0,0.84,0.55):vec3(0.55,0.82,1.0);gl_FragColor=vec4(c*a+vec3
         gl.uniformMatrix4fv(gl.getUniformLocation(L3.P2, 'M'), false, L3.uM);
         gl.uniformMatrix4fv(gl.getUniformLocation(L3.P2, 'P'), false, L3.uP);
         gl.uniform1f(gl.getUniformLocation(L3.P2, 'S'), res * 7.5); gl.uniform1f(gl.getUniformLocation(L3.P2, 'T'), opts.t || 0);
+        const us2 = gl.getUniformLocation(L3.P2, 'uSlice'); if (us2) gl.uniform2f(us2, sLo, sHi);
         gl.drawArrays(gl.POINTS, 0, u.gcount); gl.depthMask(true);
+        if (us2) gl.uniform2f(us2, 0, 0);
       }
     });
+    { const us1 = gl.getUniformLocation(L3.P1, 'uSlice'); if (us1) { gl.useProgram(L3.P1); gl.uniform2f(us1, 0, 0); } }
+    if (sliced) { blitStruct(c, x, y, L3.cv, size, alpha, opts.noAfter ? null : opts.after, opts); return true; }
     if (!SC.cv) { SC.cv = (typeof document !== 'undefined') ? document.createElement('canvas') : L3.cv; SC.ctx = SC.cv.getContext && SC.cv.getContext('2d'); }
     if (SC.cv && SC.cv.width !== res) { SC.cv.width = SC.cv.height = res; if (SC.ctx) SC.ctx = SC.cv.getContext('2d'); }
     if (SC.ctx) { SC.ctx.clearRect(0, 0, res, res); SC.ctx.drawImage(L3.cv, 0, 0); SC.key = cacheKey; }

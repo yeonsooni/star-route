@@ -4,7 +4,7 @@
   const $ = (q) => document.querySelector(q);
   const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const ZREF = 1 / 60, ZMIN = 1 / 2000, ZMAX = 1 / 5;
-  const UI = G.UI = { page: 'station', mkCat: 'ore', mkItem: null, mkSearch: '', fitSel: null, mapSel: null, ovTab: 'grid', sel: null, zoom: ZREF, zoomT: ZREF, panX: 0, panY: 0, panWX: 0, panWY: 0, camYaw: 0, camPitch: null, moveMode: false, probe: { x: 0, y: 0, r: 8 }, scanning: 0 };
+  const UI = G.UI = { page: 'station', mkCat: 'ore', mkItem: null, mkSearch: '', fitSel: null, mapSel: null, ovTab: 'sys', nearby: false, sel: null, zoom: ZREF, zoomT: ZREF, panX: 0, panY: 0, panWX: 0, panWY: 0, camYaw: 0, camPitch: null, probe: { x: 0, y: 0, r: 8 }, scanning: 0 };
   let S = null; // 게임 상태
   // v7: 휴대폰 화면인지 (CSS의 휴대폰 규칙과 같은 조건)
   const MQ = window.matchMedia ? window.matchMedia('(max-width: 820px), (max-height: 500px) and (pointer: coarse)') : null;
@@ -526,7 +526,7 @@
   function checkHashLoad() { const h = location.hash || ''; if (!h.startsWith('#load=')) return; const v = h.slice(6); clearHash();
     anyCode(v).then(s => { if (confirm(restoreAsk(s))) { adopt(s); toast('이어하기 링크로 불러왔어요. 이어서 하세요!'); } else toast('불러오지 않았어요'); }, e => toast('이어하기 링크가 올바르지 않아요: ' + e.message, true)); }
   window.addEventListener('hashchange', checkHashLoad);
-  function syncMob() { const sp = $('#space'); const mv = $('#mobMove'); if (mv) mv.classList.toggle('pri', !!UI.moveMode); const hb = $('#mobHud'); if (hb) hb.textContent = sp.classList.contains('hudmin') ? '조작판' : '접기'; }
+  function syncMob() { /* v18.5: 이동·접기 단추 없음 */ }
   // v10: 교육 과정 목록 (완료 표시 · 골라서 시작)
   function courseListHtml() {
     const busyBasic = S.tut && !S.tut.done; const act = G.courseActive(S); const nDone = G.COURSES.filter(c => G.courseDone(S, c.id)).length;
@@ -573,6 +573,31 @@
   const celKind = { station: '기지', gate: '관문', belt: '소행성대', anom: '전투 이상현상', data: '데이터 사이트', relic: '유물 사이트', combat: '숨겨진 해적 기지', mission: '임무 지역', landmark: '고유 표지' };
   const titleCel = (c) => (G.celTitle ? G.celTitle(S, SP.sys, c) : c.name);
   const titleEnt = (e, d) => (G.entTitle ? G.entTitle(S, SP, e, d) : e.name);
+  // v18.5: 레이더 단추 → 근처 목록 패널(화면 위쪽). 다시 누르거나 바깥을 누르면 닫힘.
+  function nearbyList() {
+    const pl = SP.pl;
+    return SP.ents.map(e => ({ e, d: G.dist(pl, e) })).sort((a, b) => (b.e.kind === 'npc') - (a.e.kind === 'npc') || a.d - b.d);
+  }
+  function renderRadar() {
+    const b = $('#radarBtn'); if (!b) return;
+    const on = !!SP && !!UI.nearby;
+    b.classList.toggle('on', on);
+    const hostile = SP ? SP.ents.filter(e => e.kind === 'npc' && G.dist(SP.pl, e) < 60000).length : 0;
+    const bd = b.querySelector('.rb'); if (bd) { bd.hidden = !hostile; bd.textContent = hostile > 9 ? '9+' : String(hostile); }
+    b.setAttribute('aria-expanded', on ? 'true' : 'false');
+  }
+  function renderNearby() {
+    const el = $('#nearby'); if (!el) return;
+    if (!SP || !UI.nearby) { el.hidden = true; renderRadar(); return; }
+    const list = nearbyList();
+    const sc = el.querySelector('.nblist'); const top = sc ? sc.scrollTop : 0;
+    const rows = list.map(({ e, d }) => { const col = e.kind === 'npc' ? '#ff9a7a' : e.kind === 'roid' ? '#e8c9a0' : e.kind === 'can' ? '#9cc4ff' : e.kind === 'wreck' ? '#9a8a78' : e.kind === 'planet' ? '#c99ad6' : '#ffc68a'; const locked = SP.targets.includes(e.id) ? '◎ ' : SP.locking[e.id] != null ? '◌ ' : '';
+      return `<tr class="click ${UI.sel === e.id ? 'sel' : ''}" data-a="sel" data-id="${e.id}" data-kind="${e.kind}"><td style="color:${col}">${locked}${esc(titleEnt(e, d))}</td><td class="small sub">${e.kind === 'roid' ? G.fmt(e.amount) + '㎥' : e.kind === 'npc' ? G.npcTiers[e.tier].cls : e.kind === 'can' ? (e.hacked || e.site === 'loot' ? '열림' : '잠김') : kindName[e.kind] || ''}</td><td class="r small">${km(d)}</td></tr>`; }).join('') || '<tr><td class="sub">근처에 아무것도 없습니다.</td></tr>';
+    el.innerHTML = `<div class="nbhead"><b>근처</b><span class="small sub">${list.length}개 · 가까운 순</span><button class="sm" data-a="radar" title="닫기">닫기</button></div><div class="nblist"><table>${rows}</table></div>`;
+    const sc2 = el.querySelector('.nblist'); if (sc2) sc2.scrollTop = top;
+    el.hidden = false; renderRadar();
+  }
+  function closeNearby() { if (!UI.nearby) return; UI.nearby = false; renderNearby(); renderTut(); }
   function renderOverview() {
     if (!SP) return; if (UI.sheetHold && !UI.sheetForce) return; // 손가락으로 끄는 동안엔 다시 그리지 않음(손 밑 요소가 사라지면 터치가 끊김)
     const pl = SP.pl;
@@ -587,12 +612,8 @@
     let html = `${sumHtml}<div class="sheetbar mobonly" data-a="ovSheet"><i></i><span>끌어 올리면 펼침 · 내리면 접힘</span></div><div class="ovhome"><button class="go" data-a="goHome" ${busy || !G.activeShip(S) ? 'disabled' : ''}>기지로 귀환</button></div>
       ${SP.intent ? `<div class="intent"><span>${IN[SP.intent.type] || ''}</span><button class="sm" data-a="stopIntent">멈춤</button></div>` : ''}
       ${SP.afterWarp ? `<div class="intent"><span>${SP.afterWarp.type === 'jump' ? '관문으로 이동 중 — 도착하면 통과해 점프' : '기지로 귀항 중 — 도착하면 자동 도킹'}</span></div>` : ''}
-      <div class="tabs" style="padding:8px 8px 0"><button class="${UI.ovTab === 'grid' ? 'on' : ''}" data-a="ovTab" data-t="grid">근처</button><button class="${UI.ovTab === 'sys' ? 'on' : ''}" data-a="ovTab" data-t="sys">이동 (워프)</button>${G.hasProbe(S) ? '<button data-a="scanner">탐침 스캐너</button>' : ''}</div><div class="ovlist">`;
-    if (UI.ovTab === 'grid') {
-      const list = SP.ents.map(e => ({ e, d: G.dist(pl, e) })).sort((a, b) => (b.e.kind === 'npc') - (a.e.kind === 'npc') || a.d - b.d);
-      html += `<table>${list.map(({ e, d }) => { const col = e.kind === 'npc' ? '#ff9a7a' : e.kind === 'roid' ? '#e8c9a0' : e.kind === 'can' ? '#9cc4ff' : e.kind === 'wreck' ? '#9a8a78' : e.kind === 'planet' ? '#c99ad6' : '#ffc68a'; const locked = SP.targets.includes(e.id) ? '◎ ' : SP.locking[e.id] != null ? '◌ ' : '';
-        return `<tr class="click ${UI.sel === e.id ? 'sel' : ''}" data-a="sel" data-id="${e.id}" data-kind="${e.kind}"><td style="color:${col}">${locked}${esc(titleEnt(e, d))}</td><td class="small sub">${e.kind === 'roid' ? G.fmt(e.amount) + '㎥' : e.kind === 'npc' ? G.npcTiers[e.tier].cls : e.kind === 'can' ? (e.hacked || e.site === 'loot' ? '열림' : '잠김') : kindName[e.kind] || ''}</td><td class="r small">${km(d)}</td></tr>`; }).join('') || '<tr><td class="sub">근처에 아무것도 없습니다.</td></tr>'}</table>${!UI.sel && list.length ? '<div class="small dim" style="padding:8px">목록에서 하나를 누르면 할 수 있는 일이 아래에 크게 나와요.</div>' : ''}`;
-    } else {
+      <div class="tabs" style="padding:8px 8px 0"><button class="on" data-a="ovTab" data-t="sys">이동 (워프)</button>${G.hasProbe(S) ? '<button data-a="scanner">탐침 스캐너</button>' : ''}</div><div class="ovlist">`;
+    {
       const here = G.celInfo(SP, SP.cel); const hp = here ? here.pos : { x: 0, y: 0 };
       const list = G.warpables(SP);
       const route = S.dest && S.dest.sys !== SP.sys ? G.route(SP.sys, S.dest.sys, S.dest.safe) : null;
@@ -604,7 +625,7 @@
     }
     html += '</div>';
     const e = UI.sel ? G.byId(SP, UI.sel) : null;
-    if (e && UI.ovTab === 'grid') {
+    if (e) {
       const d = G.dist(pl, e); const locked = SP.targets.includes(e.id);
       const opts = [500, 2500, 5000, 10000, 20000].map(r => `<option value="${r}" ${(UI.range || 2500) === r ? 'selected' : ''}>${km(r)}</option>`).join('');
       html += `<div class="ovsel"><div class="between"><b>${esc(titleEnt(e, d))}</b><span class="small sub">${km(d)}${e.kind === 'npc' ? ' · ' + Math.round(Math.hypot(e.vx, e.vy)) + 'm/s · 현상금 ' + G.fmtCR(e.bounty) : ''}</span></div>
@@ -620,6 +641,7 @@
     }
     const ov = $('#overview'); const sc = ov.querySelector('.ovlist'); const top = sc ? sc.scrollTop : 0;
     ov.innerHTML = html; const sc2 = ov.querySelector('.ovlist'); if (sc2) sc2.scrollTop = top;
+    renderNearby();
   }
   function renderTargets() {
     if (!SP) return;
@@ -1088,15 +1110,36 @@
     }
     const wpn = SP.mods.find(m => ['turret', 'missile', 'mine'].includes(G.modules[m.id].act.kind));
     if (wpn) { const A = G.modules[wpn.id].act; const r = A.kind === 'turret' ? A.opt + A.fo : A.range; c.strokeStyle = 'rgba(255,154,74,0.22)'; c.setLineDash([2, 8]); strokeRing(c, cam, lookX, lookY, r); c.setLineDash([]); }
+    // 깊이 가림: 내 함선도 다른 물체처럼 카메라 깊이 순서로 그림. 구조물 가까이 있는 함선은 구조물을 깊이로 잘라 앞·뒤 조각 사이에 끼움.
+    const a = CW.head;
+    const sc = (G.activeShip(S) ? 1.15 : 0.5) * (1 - dk * 0.8) * (0.25 + 0.75 * uk);
+    const plP = pr(pl.x, pl.y);
+    const playerInline = !(G.activeShip(S) && k > 0.001) && !SP.docking && !SP.undocking;
+    const defer = [];
+    const drawPlayer = () => {
+      if (G.activeShip(S) && plP && !plP.behind) {
+        UI.plScr = { x: plP.x, y: plP.y, r: Math.max(14, (G.Art.shipL ? G.Art.shipL(sc, 'player', G.Art.hull) : 40) * 0.5) };
+        G.Art.zoomS = (UI.cam && UI.cam.k > 0.45) ? 1 : (plP.scale / ZREF);
+        const shR = (G.Art.shipL ? G.Art.shipL(sc, 'player', G.Art.hull) : 40) * 0.35;
+        if (planeA > 0.12) { c.save(); c.fillStyle = `rgba(0,0,0,${0.25 * planeA})`; c.beginPath(); c.ellipse(plP.x, plP.y + shR * 0.4, shR * 1.1, Math.max(2, shR * 0.35), 0, 0, 7); c.fill(); c.restore(); }
+        G.Art.trailAng = headingAng(cam, pl.x, pl.y, a);
+        G.Art.drawShip(c, plP.x, plP.y, a, sc, 'player', T, 1 - Math.max(0, dk - 0.75) * 3);
+        G.Art.trailAng = null;
+        G.Art.zoomS = zS;
+      } else if (!G.activeShip(S) && plP && !plP.behind) { c.fillStyle = '#e8c9a0'; c.beginPath(); c.ellipse(plP.x, plP.y, 5, 3, headingAng(cam, pl.x, pl.y, a), 0, 7); c.fill(); }
+    };
     const lightA = (px, py) => Math.atan2((sP.y || 0) - py, (sP.x || 0) - px);
     const drawLabel = (e, p, vis) => {
       if (e.kind === 'roid' && UI.sel !== e.id && !SP.targets.includes(e.id) && SP.locking[e.id] == null) return;
       c.font = '11px ' + FONT;
       labelAt(c, p, titleEnt(e, G.dist(pl, e)), vis + 14, e.kind === 'npc' ? '#ff9a7a' : '#e8c9a0', W, H);
     };
+    const claimed = new Map(), claimedIds = new Set();
+    const flushClaimed = (e) => { (claimed.get(e.id) || []).forEach(sh => sh.draw()); };
     const drawEnt = (e) => {
-      const p = pr(e.x, e.y); if (!p || p.behind) return;
-      if (p.x < -400 || p.y < -400 || p.x > W + 400 || p.y > H + 400) return;
+      if (e.kind === '__pl') { drawPlayer(); return; }
+      const p = pr(e.x, e.y); if (!p || p.behind) { flushClaimed(e); return; }
+      if (p.x < -400 || p.y < -400 || p.x > W + 400 || p.y > H + 400) { flushClaimed(e); return; }
       const zs = p.scale / ZREF;
       const r = Math.max(4, (e.r || 20) * p.scale), rr = Math.max(r, e.kind === 'npc' ? 9 : e.kind === 'roid' ? 5 : 4);
       const x = p.x, y = p.y;
@@ -1114,23 +1157,48 @@
         c.font = '12px ' + FONT; labelAt(c, p, titleEnt(e, G.dist(pl, e)), rad + 18, '#e8c9a0', W, H);
         G.Art.zoomS = prevZS; if (fogA < 0.999) c.restore(); return;
       }
-      if (e.kind === 'station') { let door = 0; if (SP.docking) door = dk < 0.7 ? Math.min(1, dk / 0.35) : Math.max(0, 1 - (dk - 0.7) / 0.3); else if (SP.undocking) door = uk < 0.6 ? Math.min(1, uk / 0.2) : Math.max(0, 1 - (uk - 0.6) / 0.4); const ST = e.ref && G.stations[e.ref]; G.Art.stOwner = ST && ST.owner; G.Art.stSize = ST && ST.size; G.Art.stStyle = (G.sectorStyle && G.sectorStyle(SP.sys)) || 'frontier'; G.Art.drawStation(c, x, y, Math.max(8, r), door, T); G.Art.stOwner = G.Art.stSize = null; }
-      else if (e.kind === 'gate') {
+      if (e.kind === 'station' || e.kind === 'gate') {
+        const isSt = e.kind === 'station';
+        let door = 0;
+        if (isSt) { if (SP.docking) door = dk < 0.7 ? Math.min(1, dk / 0.35) : Math.max(0, 1 - (dk - 0.7) / 0.3); else if (SP.undocking) door = uk < 0.6 ? Math.min(1, uk / 0.2) : Math.max(0, 1 - (uk - 0.6) / 0.4); }
+        const ST = isSt && e.ref && G.stations[e.ref];
         G.Art.stStyle = (G.sectorStyle && G.sectorStyle(SP.sys)) || 'frontier';
-        G.Art.drawGate(c, x, y, Math.max(8, r), T);
-        const flux = G.Art.gateFlux || 0;
-        if (flux > 0.04) {
-          c.save(); c.globalCompositeOperation = 'lighter';
-          const pr2 = Math.max(14, r * (0.7 + 0.9 * flux));
-          const g2 = c.createRadialGradient(x, y, 0, x, y, pr2);
-          g2.addColorStop(0, `rgba(255,252,245,${0.7 * flux})`);
-          g2.addColorStop(0.18, `rgba(240,210,90,${0.28 * flux})`);
-          g2.addColorStop(0.4, `rgba(70,150,255,${0.22 * flux})`);
-          g2.addColorStop(0.7, `rgba(170,80,230,${0.12 * flux})`);
-          g2.addColorStop(1, 'rgba(0,0,0,0)');
-          c.fillStyle = g2; c.beginPath(); c.arc(x, y, pr2, 0, 7); c.fill();
-          c.restore();
-        }
+        const body = () => {
+          if (isSt) { G.Art.stOwner = ST && ST.owner; G.Art.stSize = ST && ST.size; G.Art.drawStation(c, x, y, Math.max(8, r), door, T); G.Art.stOwner = G.Art.stSize = null; }
+          else G.Art.drawGate(c, x, y, Math.max(8, r), T);
+        };
+        const halo = () => {
+          if (isSt) return;
+          const flux = G.Art.gateFlux || 0;
+          if (flux > 0.04) {
+            c.save(); c.globalCompositeOperation = 'lighter';
+            const pr2 = Math.max(14, r * (0.7 + 0.9 * flux));
+            const g2 = c.createRadialGradient(x, y, 0, x, y, pr2);
+            g2.addColorStop(0, `rgba(255,252,245,${0.7 * flux})`);
+            g2.addColorStop(0.18, `rgba(240,210,90,${0.28 * flux})`);
+            g2.addColorStop(0.4, `rgba(70,150,255,${0.22 * flux})`);
+            g2.addColorStop(0.7, `rgba(170,80,230,${0.12 * flux})`);
+            g2.addColorStop(1, 'rgba(0,0,0,0)');
+            c.fillStyle = g2; c.beginPath(); c.arc(x, y, pr2, 0, 7); c.fill();
+            c.restore();
+          }
+        };
+        const ins = claimed.get(e.id);
+        if (ins && ins.length) {
+          // 먼 함선부터: [구조물 먼 조각] 함선1 [중간 조각] 함선2 … [가까운 조각]
+          const list = ins.slice().sort((m, n) => n.depth - m.depth);
+          let farB = null;
+          for (let q = 0; q <= list.length; q++) {
+            const sh = list[q];
+            const nearB = sh ? sh.depth - p.depth : null;
+            G.Art.slice = { far: farB, near: nearB }; G.Art.pxScale = p.scale; G.Art.noAfter = q > 0;
+            body();
+            if (q === 0) halo();
+            G.Art.slice = null; G.Art.noAfter = false;
+            if (sh) { G.Art.zoomS = prevZS; sh.draw(); G.Art.zoomS = (UI.cam && UI.cam.k > 0.45) ? 1 : zs; }
+            farB = nearB;
+          }
+        } else { G.Art.slice = null; body(); halo(); }
       }
       else if (e.kind === 'landmark') { c.save(); c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(x, y, 0, x, y, Math.max(10, r)); g.addColorStop(0, 'rgba(230,210,170,0.7)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, Math.max(10, r), 0, 7); c.fill(); c.restore(); c.strokeStyle = '#e8c9a0'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, y - r * 0.8); c.lineTo(x, y + r * 0.4); c.stroke(); }
       else if (e.kind === 'roid') { const k0 = G.hash(e.id); c.fillStyle = G.ores[e.ore].color; c.beginPath(); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; const kk = 0.72 + ((G.hash(e.id + i) % 100) / 100) * 0.4; c.lineTo(x + Math.cos(a) * rr * kk, y + Math.sin(a) * rr * kk); } c.closePath(); c.fill(); c.fillStyle = 'rgba(0,0,0,0.45)'; c.beginPath(); c.arc(x + rr * 0.25, y + rr * 0.2, rr * 0.55, 0, 7); c.fill(); if (k0 % 3 === 0) { c.fillStyle = 'rgba(255,255,255,0.25)'; c.fillRect(x - rr * 0.3, y - rr * 0.35, 2, 2); } }
@@ -1138,21 +1206,37 @@
       else if (e.kind === 'wreck') { const s = Math.max(0.45, zs); c.fillStyle = '#6a6e78'; c.save(); c.translate(x, y); c.rotate(G.hash(e.id) % 6); c.fillRect(-6 * s, -2 * s, 12 * s, 4 * s); c.fillRect(-2 * s, -5 * s, 3 * s, 10 * s); c.restore(); }
       else if (e.kind === 'can') { const s = Math.max(0.45, zs); c.fillStyle = e.hacked || e.site === 'loot' ? '#9fd88a' : e.site === 'data' ? '#9cc4ff' : '#ffb000'; c.fillRect(x - 6 * s, y - 4 * s, 12 * s, 8 * s); c.fillStyle = '#000'; c.fillRect(x - 4 * s, y - 1 * s, 8 * s, 2 * s); }
       else if (e.kind === 'beacon') { const s = Math.max(0.45, zs); c.fillStyle = (T * 2 % 1) < 0.5 ? '#c99ad6' : '#5a3a6a'; c.beginPath(); c.arc(x, y, 4 * s, 0, 7); c.fill(); c.strokeStyle = '#c99ad6'; c.beginPath(); c.arc(x, y, 9 * s, 0, 7); c.stroke(); }
+      defer.push(() => {
+        c.save(); if (fogA < 0.999) c.globalAlpha = fogA;
       const locked = SP.targets.includes(e.id), locking = SP.locking[e.id] != null;
       if (locked || locking) { const b = rr + 10; c.strokeStyle = SP.active === e.id ? '#ff9a4a' : '#ffc68a'; c.lineWidth = 2; if (locking) c.setLineDash([3, 3]);
         [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx2, sy2]) => { c.beginPath(); c.moveTo(x + sx2 * b, y + sy2 * (b - 7)); c.lineTo(x + sx2 * b, y + sy2 * b); c.lineTo(x + sx2 * (b - 7), y + sy2 * b); c.stroke(); }); c.setLineDash([]); }
       if (UI.sel === e.id) { c.strokeStyle = '#ffb000'; c.lineWidth = 1; c.beginPath(); c.arc(x, y, rr + 16, -0.4, 0.4); c.stroke(); c.beginPath(); c.arc(x, y, rr + 16, Math.PI - 0.4, Math.PI + 0.4); c.stroke(); }
       const vis = e.kind === 'npc' && G.Art.shipL ? G.Art.shipL({ f: 0.9, d: 1.1, c: 1.4, bc: 1.7, bs: 2.1 }[e.tier] || 1, e.navy ? 'navy' : e.faction === 'void' ? 'void' : 'raven') / 2 : (e.kind === 'station' ? Math.max(8, r) : rr);
       drawLabel(e, p, vis);
+        c.restore();
+      });
       G.Art.zoomS = prevZS;
       if (fogA < 0.999) c.restore();
     };
-    // 먼 것부터 (깊이 큰 것 먼저)
-    const ents = SP.ents.slice().sort((a, b) => {
-      const pa = pr(a.x, a.y), pb = pr(b.x, b.y);
-      return (pb.depth || 0) - (pa.depth || 0);
+    // 먼 것부터 (깊이 큰 것 먼저). 내 함선도 같은 줄에 섞어 깊이로 앞뒤를 정함.
+    const inlineShips = [];
+    if (playerInline && plP && !plP.behind) inlineShips.push({ id: '__pl', x: pl.x, y: pl.y, p: plP, draw: drawPlayer });
+    SP.ents.forEach(n => { if (n.kind !== 'npc') return; const np = pr(n.x, n.y); if (np && !np.behind) inlineShips.push({ id: n.id, x: n.x, y: n.y, p: np, draw: () => drawEnt(n) }); });
+    SP.ents.forEach(st => {
+      if (st.kind !== 'station' && st.kind !== 'gate') return;
+      const R = (st.r || 0) * 1.3, list = [];
+      inlineShips.forEach(sh => { if (claimedIds.has(sh.id)) return; if (Math.hypot(sh.x - st.x, sh.y - st.y) < R) { list.push({ id: sh.id, depth: sh.p.depth, draw: sh.draw }); claimedIds.add(sh.id); } });
+      if (list.length) claimed.set(st.id, list);
     });
-    ents.forEach(drawEnt);
+    const ents = SP.ents.slice();
+    if (playerInline && plP && !plP.behind) ents.push({ id: '__pl', kind: '__pl', x: pl.x, y: pl.y, r: 0 });
+    ents.sort((a, b) => {
+      const pa = pr(a.x, a.y), pb = pr(b.x, b.y);
+      return ((pb && pb.depth) || 0) - ((pa && pa.depth) || 0);
+    });
+    ents.forEach(e => { if (claimedIds.has(e.id)) return; drawEnt(e); });
+    defer.forEach(fn => fn());
     // 빔 · 어뢰 · 채굴 빔
     const pos = (id) => id === 'pl' ? pl : G.byId(SP, id);
     SP.fx.forEach(f => {
@@ -1174,29 +1258,32 @@
       if (!f.miss) { c.fillStyle = f.c; c.beginPath(); c.arc(bx, by, (4 + 3 * life) * fxS, 0, 7); c.fill(); }
       c.globalAlpha = 1;
     });
+    if (UI.tapFx) {
+      const age = (performance.now() - UI.tapFx.t0) / 1000, DUR = 0.8;
+      if (age > DUR) UI.tapFx = null;
+      else {
+        const tp = UI.tapFx.kind === 'ship' ? plP : pr(UI.tapFx.wx, UI.tapFx.wy);
+        if (tp && !tp.behind) {
+          const q = age / DUR, e1 = 1 - Math.pow(1 - q, 2.2);
+          const base = UI.tapFx.kind === 'ship' ? Math.max(18, (UI.plScr ? UI.plScr.r : 24) * 1.1) : 8;
+          c.save(); c.lineWidth = 1.5;
+          for (let i = 0; i < 2; i++) { const qq = Math.max(0, q - i * 0.18); if (qq <= 0) continue; const ee = 1 - Math.pow(1 - qq, 2.2); c.strokeStyle = `rgba(255,224,180,${0.55 * (1 - qq)})`; c.beginPath(); c.arc(tp.x, tp.y, base + ee * (mob ? 30 : 26), 0, 7); c.stroke(); }
+          if (UI.tapFx.kind === 'move') { c.fillStyle = `rgba(255,236,205,${0.7 * (1 - e1)})`; c.beginPath(); c.arc(tp.x, tp.y, 2.2, 0, 7); c.fill(); }
+          c.restore();
+        }
+      }
+    }
     if (SP.cmd.type === 'goto') { const gp = pr(SP.cmd.x, SP.cmd.y); if (gp && !gp.behind) { c.strokeStyle = '#ffb000'; c.beginPath(); c.arc(gp.x, gp.y, Math.max(4, 6 * (gp.scale / ZREF)), 0, 7); c.stroke(); } }
-    // 내 함선
-    const a = CW.head;
-    const sc = (G.activeShip(S) ? 1.15 : 0.5) * (1 - dk * 0.8) * (0.25 + 0.75 * uk);
-    const plP = pr(pl.x, pl.y);
+    // 내 함선 (깊이 줄에 못 끼는 연출 중에만 여기서 맨 위에)
     if (SP.arrFx > 0 && !SP.prismFx && !gating) drawTunnel(c, W, H, vpx, vpy, 0.15 * SP.arrFx, SP.arrFx, fdt);
     if (G.activeShip(S) && k > 0.001) { G.Art.drawMode = k > 0.45 ? 'chase' : 'orbit'; chaseShip(c, shipX, shipY, k, sc * (1 + 0.26 * k) * (1 - 0.34 * pull), T, CW.thrust, a + rot); G.Art.drawMode = 'orbit'; }
-    else if (G.activeShip(S) && plP && !plP.behind) {
-      G.Art.zoomS = (UI.cam && UI.cam.k > 0.45) ? 1 : (plP.scale / ZREF);
-      const shR = (G.Art.shipL ? G.Art.shipL(sc, 'player', G.Art.hull) : 40) * 0.35;
-      if (planeA > 0.12) { c.save(); c.fillStyle = `rgba(0,0,0,${0.25 * planeA})`; c.beginPath(); c.ellipse(plP.x, plP.y + shR * 0.4, shR * 1.1, Math.max(2, shR * 0.35), 0, 0, 7); c.fill(); c.restore(); }
-      G.Art.trailAng = headingAng(cam, pl.x, pl.y, a);
-      G.Art.drawShip(c, plP.x, plP.y, a, sc, 'player', T, 1 - Math.max(0, dk - 0.75) * 3);
-      G.Art.trailAng = null;
-      G.Art.zoomS = zS;
-    }
-    else if (!G.activeShip(S) && plP && !plP.behind) { c.fillStyle = '#e8c9a0'; c.beginPath(); c.ellipse(plP.x, plP.y, 5, 3, headingAng(cam, pl.x, pl.y, a), 0, 7); c.fill(); }
+    else if (!playerInline) drawPlayer();
     if (Math.hypot(pl.vx, pl.vy) > 40 && !SP.docking && k < 0.05 && plP && !plP.behind) {
       const ha = headingAng(cam, pl.x, pl.y, a);
       c.strokeStyle = 'rgba(127,184,255,0.35)'; c.lineWidth = 2; c.beginPath(); c.moveTo(plP.x - Math.cos(ha) * 24 * sc, plP.y - Math.sin(ha) * 24 * sc); c.lineTo(plP.x - Math.cos(ha) * 44 * sc, plP.y - Math.sin(ha) * 44 * sc); c.stroke();
     }
     c.font = '11px ' + FONT; c.textAlign = 'left'; c.fillStyle = '#7a6a58';
-    if (!mob) c.fillText(`근접 눈금 ${km(100 / z)} / 100px · 휠 확대 · 끌기 회전 · 오른/Shift 끌기 이동 · 더블클릭 이동 · C/[가운데] 복귀`, 12, H - 168);
+    if (!mob) c.fillText(`근접 눈금 ${km(100 / z)} / 100px · 휠 확대 · 끌기 회전 · 오른/Shift 끌기 화면 이동 · 빈 곳 클릭 이동 · 함선 클릭 가운데(C)`, 12, H - 168);
     if (k > 0.02) { cv._hit = () => null; cv._toWorld = null; return; }
     cv._hit = (mx, my) => {
       const list = [];
@@ -1348,9 +1435,8 @@
     storyTap: () => { if (UI.story && UI.story.stage === 'syn') A.storyNext(); },
     storyReplay: () => openStory(true),
     tutToggle: () => { UI.tutOpen = !UI.tutOpen; tutKey = ''; UI.tutNoBeep = true; renderTut(); },
-    hudToggle: () => { $('#space').classList.toggle('hudmin'); syncMob(); },
     recenter: () => { UI.panX = 0; UI.panY = 0; UI.panWX = 0; UI.panWY = 0; },
-    moveMode: () => { UI.moveMode = !UI.moveMode; syncMob(); if (UI.moveMode) toast('가고 싶은 곳을 톡 누르세요'); },
+    radar: () => { UI.nearby = !UI.nearby; renderNearby(); renderTut(); },
     copyCode: () => { save(); const code = saveCode(); const ta = $('#codebox'); if (ta) { ta.value = code; } const ok = () => toast('저장 코드를 복사했어요. 다른 기기의 설정 → 저장 코드 붙여넣기에 넣으세요'); if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(code).then(ok, () => { if (ta) { ta.focus(); ta.select(); } toast('아래 칸의 코드를 길게 눌러 복사하세요'); }); else { if (ta) { ta.focus(); ta.select(); try { document.execCommand('copy'); ok(); } catch (e) { toast('아래 칸의 코드를 길게 눌러 복사하세요'); } } } },
     pasteCode: () => { const ta = $('#codebox'); const v = ta ? ta.value.trim() : ''; if (!v) { toast('먼저 칸에 이어하기 링크나 코드를 붙여넣으세요', true); return; }
       anyCode(v).then(s => { if (!confirm(restoreAsk(s))) return; adopt(s); toast('불러왔어요. 이어서 하세요!'); }, e => toast('코드가 올바르지 않아요: ' + e.message, true)); },
@@ -1364,7 +1450,7 @@
     newGame: () => { if (confirm('정말 처음부터 다시 시작할까요? 현재 진행은 사라집니다.')) { localStorage.removeItem(G.SAVE_KEY); S = null; SP = null; showNew(); } },
     // 우주
     ovTab: (d) => { UI.ovTab = d.t; renderOverview(); renderTut(); },
-    sel: (d) => { UI.sel = d.id; renderOverview(); renderTut(); },
+    sel: (d) => { UI.sel = d.id; const fromNearby = !!UI.nearby; UI.nearby = false; if (fromNearby && MOB() && sheetState() === 'min') { setSheet('half', true); UI.ovAuto = $('#space').classList.contains('tutoring'); } renderOverview(); renderTut(); },
     warp: (d) => { const r = res(G.cmdWarp(SP, d.id)); if (r.ok) { SP.ap = false; UI.sel = null; if (UI.modal === 'scan') closeModal(); renderOverview(); } },
     gateTravel: (d) => { const r = res(G.cmdGateTravel(SP, d.id)); if (r.ok) { SP.ap = false; UI.sel = null; if (UI.modal === 'scan') closeModal(); if (UI.modal === 'sysmap' || UI.modal === 'scan') closeModal(); renderOverview(); } },
     approach: () => { if (UI.sel) SP.cmd = { type: 'approach', id: UI.sel }; },
@@ -1372,7 +1458,7 @@
     keep: () => { if (UI.sel) SP.cmd = { type: 'keep', id: UI.sel, r: rangeVal() }; },
     stop: () => { SP.cmd = { type: 'stop' }; SP.ap = false; },
     lock: () => { if (!UI.sel) return; if (SP.targets.includes(UI.sel)) G.unlock(SP, UI.sel); else res(G.lock(SP, UI.sel)); renderOverview(); },
-    activeT: (d) => { SP.active = d.id; UI.sel = d.id; UI.ovTab = 'grid'; renderOverview(); },
+    activeT: (d) => { SP.active = d.id; UI.sel = d.id; UI.ovTab = 'sys'; renderOverview(); },
     mod: (d) => { res(G.toggleMod(SP, Number(d.i))); },
     dock: () => { res(G.cmdDock(SP)); },
     jump: () => { res(G.cmdJump(SP)); },
@@ -1390,7 +1476,7 @@
     hackQuit: () => { UI.hack.over = 'lose'; G.finishHack(SP, UI.hackId, false); closeModal(); renderOverview(); },
   };
   // 우주 HUD는 자주 다시 그려지므로 누르는 순간(pointerdown) 처리
-  const FAST = (el) => el.closest('#hud, #targets, #overview');
+  const FAST = (el) => el.closest('#hud, #targets, #overview, #nearby, #radarBtn');
   function dispatch(ev, t) {
     const a = t.dataset.a;
     if (a === 'smClick') { const r = t.getBoundingClientRect(); const mx = (ev.clientX - r.left) * t.width / r.width, my = (ev.clientY - r.top) * t.height / r.height; const h = (t._hits || []).find(o => (o.x - mx) ** 2 + (o.y - my) ** 2 < 400); if (h && h.id !== SP.cel) A.smWarp({ id: h.id }); return; }
@@ -1398,6 +1484,8 @@
     if (a === 'scanClick') { const r = t.getBoundingClientRect(); const p = t._toAU((ev.clientX - r.left) * t.width / r.width, (ev.clientY - r.top) * t.height / r.height); UI.probe.x = p.x; UI.probe.y = p.y; drawScanner(); return; }
     if (A[a]) { if (!['crewPick', 'evPick', 'sel', 'mod', 'musicVol', 'sfxVol'].includes(a)) G.Art.beep('click'); A[a](t.dataset, t, ev); }
   }
+  // 근처 패널: 바깥을 누르면 닫고, 그 누름이 우주 화면 이동으로 번지지 않게 삼킴
+  document.addEventListener('pointerdown', (ev) => { if (!UI.nearby || ev.target.closest('#nearby, #radarBtn')) return; UI.swallowTap = performance.now(); closeNearby(); }, true);
   document.addEventListener('pointerdown', (ev) => { if (ev.target.id === 'rangeSel') UI.selFocus = performance.now(); if (ev.button !== 0) return; const t = ev.target.closest('[data-a]'); if (!t || t.disabled || !FAST(t) || t.tagName === 'SELECT') return;
     if (ev.pointerType === 'touch' && sheetDragOK() && t.closest('#overview .sheetbar, #overview .ovsum')) { UI.sheetTap = t; return; } // 끌기 손잡이 위: 손을 뗄 때 '톡'인지 '끌기'인지 보고 처리
     ev.preventDefault(); dispatch(ev, t); });
@@ -1415,12 +1503,26 @@
   });
   document.addEventListener('change', (ev) => { if (ev.target.id === 'rangeSel') { UI.range = Number(ev.target.value); ev.target.blur(); } });
   const cv = $('#cv');
-  cv.addEventListener('click', (ev) => { if (!SP) return; if (UI.skipClick) { UI.skipClick = false; return; } const r = cv.getBoundingClientRect(); const id = cv._hit && cv._hit(ev.clientX - r.left, ev.clientY - r.top); if (id) { UI.sel = id; UI.ovTab = 'grid'; renderOverview(); } });
-  cv.addEventListener('dblclick', (ev) => { if (!SP || SP.warp || !cv._toWorld) return; const r = cv.getBoundingClientRect(); const p = cv._toWorld(ev.clientX - r.left, ev.clientY - r.top); SP.cmd = { type: 'goto', x: p.x, y: p.y }; });
-  // v17: 톡=선택, 꾹 또는 [이동] 후 톡=이동, 한 손가락 끌기=궤도 회전, 두 손가락 끌기=화면 이동, 두 손가락 벌리기=확대, 빈 곳 두 번 톡=가운데
+  // v18.5: 우주 화면 톡/클릭 — 함선=시점을 가운데로, 물체=선택, 빈 곳=그쪽으로 이동(은은한 터치 표시)
+  const swallowed = () => UI.swallowTap && performance.now() - UI.swallowTap < 700;
+  function tapFx(wx, wy, kind) { UI.tapFx = { wx, wy, kind, t0: performance.now() }; }
+  function tapShip(p) {
+    const s0 = UI.plScr; if (!s0 || !G.activeShip(S)) return false;
+    return Math.hypot(p.x - s0.x, p.y - s0.y) <= Math.max(MOB() ? 30 : 20, s0.r);
+  }
+  function tapSpace(p) {
+    if (!SP || swallowed()) return;
+    if (tapShip(p)) { A.recenter(); tapFx(SP.pl.x, SP.pl.y, 'ship'); G.Art.beep('click'); return; }
+    const id = cv._hit && cv._hit(p.x, p.y);
+    if (id) { UI.sel = id; UI.nearby = false; if (MOB() && sheetState() === 'min') { setSheet('half', true); UI.ovAuto = $('#space').classList.contains('tutoring'); } renderOverview(); renderNearby(); renderTut(); G.Art.beep('click'); return; }
+    if (SP.warp || SP.gating || SP.docking || SP.undocking || !cv._toWorld) return;
+    const w = cv._toWorld(p.x, p.y); if (!w) return;
+    SP.cmd = { type: 'goto', x: w.x, y: w.y }; tapFx(w.x, w.y, 'move'); G.Art.beep('click');
+  }
+  cv.addEventListener('click', (ev) => { if (!SP) return; if (UI.skipClick) { UI.skipClick = false; return; } const r = cv.getBoundingClientRect(); tapSpace({ x: ev.clientX - r.left, y: ev.clientY - r.top }); });
+  // v18.5: 톡=함선(가운데)·물체(선택)·빈 곳(이동), 한 손가락 끌기=궤도 회전, 두 손가락 끌기=화면 이동, 두 손가락 벌리기=확대
   (() => { let t0 = null, pinch = null, lp = null, moved = false;
     const P = (t) => { const r = cv.getBoundingClientRect(); return { x: t.clientX - r.left, y: t.clientY - r.top }; };
-    const gotoAt = (p) => { if (!SP || SP.warp || !cv._toWorld) return; const w = cv._toWorld(p.x, p.y); SP.cmd = { type: 'goto', x: w.x, y: w.y }; UI.moveMode = false; syncMob(); toast('그쪽으로 이동해요'); G.Art.beep('click'); };
     const applyPan = (x0, y0, x1, y1) => {
       if (!UI.lastCam || !SP) return;
       const n = G.Cam3.panBy(UI.lastCam, x0, y0, x1, y1);
@@ -1429,8 +1531,7 @@
     };
     cv.addEventListener('touchstart', (ev) => { if (!SP) return; ev.preventDefault(); clearTimeout(lp);
       if (ev.touches.length >= 2) { const a = ev.touches[0], b = ev.touches[1]; const r = cv.getBoundingClientRect(); pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), z: UI.zoom, x: (a.clientX + b.clientX) / 2 - r.left, y: (a.clientY + b.clientY) / 2 - r.top }; t0 = null; return; }
-      const p = P(ev.touches[0]); t0 = { p, last: p, time: performance.now() }; moved = false;
-      lp = setTimeout(() => { if (t0 && !moved) { gotoAt(t0.p); t0 = null; } }, 550); }, { passive: false });
+      const p = P(ev.touches[0]); t0 = { p, last: p, time: performance.now() }; moved = false; }, { passive: false });
     cv.addEventListener('touchmove', (ev) => { if (!SP) return; ev.preventDefault();
       if (pinch && ev.touches.length >= 2) { const a = ev.touches[0], b = ev.touches[1]; const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); const r = cv.getBoundingClientRect(); const mx = (a.clientX + b.clientX) / 2 - r.left, my = (a.clientY + b.clientY) / 2 - r.top;
         if (Math.hypot(mx - pinch.x, my - pinch.y) > 1) applyPan(pinch.x, pinch.y, mx, my);
@@ -1442,11 +1543,7 @@
     cv.addEventListener('touchend', (ev) => { if (!SP) return; ev.preventDefault(); clearTimeout(lp); if (ev.touches.length === 0) pinch = null;
       if (moved) persistCam();
       if (!t0 || moved) { if (ev.touches.length === 0) t0 = null; return; } const p = t0.p; t0 = null;
-      if (UI.moveMode) { gotoAt(p); return; }
-      const id = cv._hit && cv._hit(p.x, p.y); if (id) { UI.sel = id; UI.ovTab = 'grid'; if (sheetState() === 'min') setSheet('half'); else renderOverview(); G.Art.beep('click'); UI.lastTap = null; return; }
-      const now = performance.now();
-      if (UI.lastTap && now - UI.lastTap.t < 350 && Math.hypot(p.x - UI.lastTap.x, p.y - UI.lastTap.y) < 28) { A.recenter(); UI.lastTap = null; toast('시점을 함선으로 되돌렸어요'); return; }
-      UI.lastTap = { t: now, x: p.x, y: p.y }; }, { passive: false });
+      tapSpace(p); }, { passive: false });
     cv.addEventListener('touchcancel', () => { clearTimeout(lp); t0 = null; pinch = null; });
   })();
   // 컴퓨터: 왼쪽 끌기=궤도 회전, 오른쪽·가운데·Shift 끌기=화면 이동
@@ -1638,15 +1735,15 @@
     const info = G.celInfo(SP, SP.cel) || {}; const npcs = SP.ents.filter(x => x.kind === 'npc' && x.hostile);
     const nearest = (k) => SP.ents.filter(x => x.kind === k).sort((a, b) => G.dist(SP.pl, a) - G.dist(SP.pl, b))[0];
     if (npcs.length) return crewSay('tac', `적성 함선 ${npcs.length}척 포착! ${G.factions[npcs[0].faction] ? G.factions[npcs[0].faction].short + ' 소속입니다.' : ''} 교전하시겠습니까?`, [
-      { label: '교전 개시', fn: () => { const n = nearest('npc'); if (n) { UI.sel = n.id; UI.ovTab = 'grid'; res(G.setIntent(SP, 'attack', n.id)); renderOverview(); } } },
+      { label: '교전 개시', fn: () => { const n = nearest('npc'); if (n) { UI.sel = n.id; UI.ovTab = 'sys'; res(G.setIntent(SP, 'attack', n.id)); renderOverview(); } } },
       { label: '기지로 후퇴', fn: () => A.goHome() }, { label: '대기' }]);
     if (info.kind === 'planet') return;
     if (e.type === 'jump') return crewSay('helm', `${G.systems[SP.sys].name} 성계에 진입했습니다. ${G.starOf(SP.sys).name}이 보입니다. 명령을?`, [{ label: '성계도를 연다', fn: () => A.openSysMap() }, { label: '대기' }]);
     if (info.kind === 'belt') return crewSay('helm', `함장님, ${info.name}에 도착했습니다. 명령을?`, [
-      { label: '채굴을 시작한다', fn: () => { const r = nearest('roid'); if (r) { UI.sel = r.id; UI.ovTab = 'grid'; res(G.setIntent(SP, 'mine', r.id)); renderOverview(); } } },
+      { label: '채굴을 시작한다', fn: () => { const r = nearest('roid'); if (r) { UI.sel = r.id; UI.ovTab = 'sys'; res(G.setIntent(SP, 'mine', r.id)); renderOverview(); } } },
       { label: '성계도를 연다', fn: () => A.openSysMap() }, { label: '대기' }]);
     if (info.kind === 'station' || info.kind === 'gate') return;
-    crewSay('helm', `함장님, ${info.name || '목적지'}에 도착했습니다. 명령을?`, [{ label: '주변을 살핀다', fn: () => { UI.ovTab = 'grid'; renderOverview(); } }, { label: '성계도를 연다', fn: () => A.openSysMap() }, { label: '대기' }]);
+    crewSay('helm', `함장님, ${info.name || '목적지'}에 도착했습니다. 명령을?`, [{ label: '주변을 살핀다', fn: () => { UI.nearby = true; renderNearby(); } }, { label: '성계도를 연다', fn: () => A.openSysMap() }, { label: '대기' }]);
   }
   // ---- 탐사 이벤트 카드 ----
   function renderEvent() {
@@ -1679,7 +1776,7 @@
     switch (st.id) {
       case 'intro': return out({ title: '함장님, 취임을 환영합니다', text: `부함장 ${G.CREW.xo.name}입니다. 오늘부터 "${G.activeShip(S) ? G.activeShip(S).name : ''}"의 첫 항해를 보좌하겠습니다. 노란 테두리로 표시된 곳을 누르시면 됩니다.`, next: '항해 시작' });
       case 'screen': return out({ title: '화면 둘러보기', text: `화면 안내입니다. 맨 위 줄에 자금(LM)·현재 위치와 보안 등급·함선 상태가 표시됩니다. ${mob ? '아래 메뉴 줄' : '왼쪽 메뉴'}에서 기지 시설을 고르시고, 처음에는 [기지]만 열려 있습니다. 교육이 진행되면 메뉴가 하나씩 열립니다.`, hl: '#top', next: '확인' });
-      case 'space': return out({ title: '우주 화면 보기', text: busyTxt() || (mob ? '출항 완료입니다. 가운데가 우리 함선입니다. 아래 칸은 손잡이를 끌어 올리면 목록이 펼쳐지고, 끌어 내리면 접힙니다. 그 위 줄은 장비(모듈) 버튼입니다. 한 손가락으로 끌면 시점이 기울고 돌아가고, 두 손가락으로 밀면 화면이 움직입니다. [가운데]나 빈 곳을 두 번 눌러 함선으로 돌아옵니다.' : '출항 완료입니다. 가운데가 우리 함선입니다. 오른쪽은 주변 물체와 워프 지점 목록, 아래는 장비(모듈) 버튼입니다. 빈 곳을 왼쪽으로 끌면 시점이 기울고 돌아가고, 오른쪽 끌기나 Shift+끌기는 화면을 움직입니다. 휠로 확대·축소, [가운데] 또는 C 키로 함선 가운데로 돌아옵니다.'), hl: '#overview', next: busyTxt() ? null : '확인' });
+      case 'space': return out({ title: '우주 화면 보기', text: busyTxt() || (mob ? '출항 완료입니다. 가운데가 우리 함선입니다. 장비(모듈) 줄은 늘 아래에 떠 있고, 그 아래 칸은 손잡이를 끌어 올리면 명령과 워프 목록이 펼쳐집니다. 오른쪽 위 레이더 버튼은 근처 물체 목록을 엽니다. 우주 화면의 빈 곳을 톡 누르면 그쪽으로 이동하고, 내 함선을 누르면 시점이 가운데로 돌아옵니다. 한 손가락으로 끌면 시점이 돌고, 두 손가락으로 밀면 화면이 움직입니다.' : '출항 완료입니다. 가운데가 우리 함선입니다. 오른쪽은 워프 지점과 선택한 물체의 명령, 아래는 장비(모듈) 버튼입니다. 레이더 버튼을 누르면 근처 물체 목록이 위쪽에 열립니다. 빈 곳을 누르면 그쪽으로 이동하고, 내 함선을 누르거나 C 키를 누르면 시점이 함선 가운데로 돌아옵니다. 왼쪽 끌기는 시점 회전, 오른쪽 끌기나 Shift+끌기는 화면 이동, 휠은 확대·축소입니다.'), hl: '#overview', next: busyTxt() ? null : '확인' });
       case 'undock': return out({ title: '1. 우주로 나가기', text: D ? '출항 준비 완료입니다. [출항]을 눌러 주십시오.' : (busyTxt() || ''), t: D ? ['#heroUndock', '#side [data-a=undock]'] : [] });
       case 'warpBelt': {
         if (D) return out({ title: '2. 소행성대로 워프', text: '먼저 [출항]을 눌러 주십시오.', t: ['#heroUndock', '#side [data-a=undock]'] });
@@ -1694,8 +1791,8 @@
         if (SP.intent && SP.intent.type === 'mine') return out({ title, text: `함장님, 채굴 빔 가동 중입니다. 화물칸 ${G.fmt(ore)}/${G.TUT_FILL}㎥. 만재 시 보고드리겠습니다.` });
         if (!SP.cel || !SP.cel.startsWith('bl:')) return out({ title, text: '소행성대로 워프해 주십시오. [이동 (워프)] 탭 → 소행성대 [워프].', t: UI.ovTab !== 'sys' ? ['[data-a=ovTab][data-t=sys]'] : ['[data-a=warp][data-kind=belt]'] });
         if (selKind === 'roid') return out({ title, text: '[채굴 시작]을 눌러 주십시오. 접근·조준·채굴은 자동으로 진행됩니다.', t: ['[data-a=intent][data-t=mine]'] });
-        if (UI.ovTab !== 'grid') return out({ title, text: '[근처] 탭을 눌러 주십시오.', t: ['[data-a=ovTab][data-t=grid]'] });
-        return out({ title, text: '소행성대 도착입니다. 목록에서 소행성 하나를 선택해 주십시오.', t: ['#overview tr[data-kind=roid]'] });
+        if (!UI.nearby) return out({ title, text: `소행성대 도착입니다. 화면 ${MOB() ? '오른쪽 위' : '오른쪽'}의 레이더 버튼을 눌러 근처 목록을 열어 주십시오.`, t: ['#radarBtn'] });
+        return out({ title, text: '근처 목록에서 소행성 하나를 선택해 주십시오.', t: ['#nearby tr[data-kind=roid]'] });
       }
       case 'home': { const b = busyTxt(); if (b) return out({ title: '4. 기지로 돌아가기', text: b + (SP && SP.afterWarp ? ' 도착 즉시 자동 도킹합니다.' : '') });
         if (SP && SP.intent && SP.intent.type === 'dock') return out({ title: '4. 기지로 돌아가기', text: '기지 도킹 접근 중입니다. 곧 입항합니다.' });
@@ -1748,7 +1845,7 @@
     let el = null; (info.t || []).some(q => { const x = document.querySelector(q); if (x && x.offsetParent !== null && !x.disabled) { el = x; UI.tutTarget = q; return true; } return false; });
     const hudFix = () => { if (!el && MOB() && SP && (info.t || []).some(q => q.indexOf('#hud') === 0)) { const sp = $('#space'); // 휴대폰: 가리키는 단추가 접힌 조작판 안에 있으면
       if (sp.classList.contains('ovfull') && !UI.sheetDrag) { setSheet('half', true); UI.ovAuto = true; }
-      else if (sp.classList.contains('hudmin')) { const hb = $('#mobHud'); if (hb && hb.offsetParent !== null) { el = hb; UI.tutTarget = '#mobHud'; } } } };
+    } };
     hudFix();
     const base = info.title + '|' + info.text + '|' + (info.next || '');
     if (base !== UI.tutBase) { UI.tutBase = base; UI.tutStepT = performance.now(); }
@@ -1844,7 +1941,7 @@
       if (e.type === 'death') { toast('함선이 파괴되었습니다! 탈출 포드로 탈출했습니다.', true); UI.sel = null; save(); }
       if (e.type === 'event') { UI.event = { id: e.ev, where: e.where, res: null }; renderEvent(); }
       if (e.type === 'gateTransit') { renderTop(); renderOverview(); return; }
-      if (e.type === 'arrive' || e.type === 'jump') { UI.sel = null; crewOnArrive(e); UI.ovTab = e.type === 'jump' || (SP.cel && (SP.cel.startsWith('gt:') || SP.cel.startsWith('st:'))) ? 'sys' : 'grid'; renderTop(); renderOverview(); if (UI.modal === 'scan') rerenderModal(); }
+      if (e.type === 'arrive' || e.type === 'jump') { UI.sel = null; crewOnArrive(e); UI.ovTab = 'sys'; renderTop(); renderOverview(); if (UI.modal === 'scan') rerenderModal(); }
     });
   }
 

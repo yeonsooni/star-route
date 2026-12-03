@@ -24,23 +24,23 @@
   const openPage = (p, name, why) => ({ id: 'open_' + p, check: (s, sp, ui) => s.loc.docked && ui.page === p,
     info: (c) => needDock(c) || { text: `${c.MENU} [${name}]를 눌러 주십시오. ${why}`, t: c.pg(p), hint: c.mob ? '아래 메뉴 줄을 옆으로 밀면 다른 메뉴가 더 있습니다.' : '왼쪽 메뉴 목록에서 찾으실 수 있습니다.' } });
   const toSpace = { id: 'space', check: (s, sp) => inSpace(s, sp), info: (c) => needSpace(c) || { text: '출항 완료입니다.' } };
-  const pickTab = (tab, label) => (c) => (c.ui.ovTab !== tab ? ['[data-a=ovTab][data-t=' + tab + ']'] : null);
+  const pickTab = (tab, label) => (c) => (tab === 'grid' ? (c.ui.nearby ? null : ['#radarBtn']) : (c.ui.ovTab !== tab ? ['[data-a=ovTab][data-t=' + tab + ']'] : null));
 
   G.COURSES = [
     { id: 'basic', name: '기본 과정', icon: '🛰', desc: '출항 · 워프 · 채굴 · 판매 · 임무 · 장착. 처음 시작할 때 진행합니다.', basic: true },
     { id: 'move', name: '기본 조작 · 이동', icon: '🧭', desc: '물체 선택, 접근 · 공전 · 정지, 화면 이동, 아래 칸 다루기.', when: '기본 과정 뒤 처음 출항할 때', steps: [
       intro('기본 조작 과정', '함장님, 기본 조작 교육을 시작하겠습니다. 물체 선택 → 접근 → 공전 → 정지 → 화면 이동 순서로 보고드리겠습니다. 약 2분 소요됩니다.'),
       toSpace,
-      { id: 'grid', check: (s, sp, ui) => ui.ovTab === 'grid', info: (c) => needSpace(c) || { text: `${c.LST} [근처] 탭을 눌러 주십시오. 지금 위치 주변의 기지·관문·소행성이 가까운 순서로 나옵니다.`, t: ['[data-a=ovTab][data-t=grid]'] } },
+      { id: 'grid', check: (s, sp, ui) => !!ui.nearby || !!ui.sel, info: (c) => needSpace(c) || { text: `화면 ${c.mob ? '오른쪽 위' : '오른쪽'}의 레이더 버튼을 눌러 주십시오. 지금 위치 주변의 기지·관문·소행성이 가까운 순서로 위쪽에 목록으로 나옵니다.`, t: ['#radarBtn'] } },
       { id: 'select', check: (s, sp, ui) => !!(sp && ui.sel && G.byId(sp, ui.sel) && G.byId(sp, ui.sel).kind !== 'planet'),
-        info: (c) => needSpace(c) || { text: `목록에서 물체 하나를 눌러 주십시오. 우주 화면에서 직접 ${c.mob ? '톡 누르셔도' : '누르셔도'} 선택됩니다. 선택하면 아래에 할 수 있는 명령이 나옵니다.`, t: pickTab('grid')(c) || ['#overview tr[data-a=sel]'], hint: '목록이 접혀 있으면 아래 손잡이를 끌어 올려 주십시오.' } },
+        info: (c) => needSpace(c) || { text: `근처 목록에서 물체 하나를 눌러 주십시오. 우주 화면에서 물체를 직접 ${c.mob ? '톡 누르셔도' : '누르셔도'} 선택됩니다. 선택하면 ${c.mob ? '아래' : '오른쪽'}에 할 수 있는 명령이 나옵니다.`, t: pickTab('grid')(c) || ['#nearby tr[data-a=sel]'], hint: '명령 칸이 접혀 있으면 아래 손잡이를 끌어 올려 주십시오.' } },
       { id: 'approach', check: (s, sp) => !!sp && sp.cmd.type === 'approach',
-        info: (c) => needSpace(c) || (!c.sel ? { text: '먼저 목록에서 물체를 선택해 주십시오.', t: pickTab('grid')(c) || ['#overview tr[data-a=sel]'] } : { text: `"${c.sel.name}" 선택 완료입니다. 현재 거리 ${km(c.dist)}. [접근]을 눌러 주십시오. 그쪽으로 곧장 다가갑니다.`, t: ['#overview [data-a=approach]'] }) },
+        info: (c) => needSpace(c) || (!c.sel ? { text: '먼저 근처 목록(레이더 버튼)에서 물체를 선택해 주십시오.', t: pickTab('grid')(c) || ['#nearby tr[data-a=sel]'] } : { text: `"${c.sel.name}" 선택 완료입니다. 현재 거리 ${km(c.dist)}. [접근]을 눌러 주십시오. 그쪽으로 곧장 다가갑니다.`, t: ['#overview [data-a=approach]'] }) },
       { id: 'orbit', check: (s, sp) => !!sp && (sp.cmd.type === 'orbit' || sp.cmd.type === 'keep'),
-        info: (c) => needSpace(c) || (!c.sel ? { text: '먼저 목록에서 물체를 선택해 주십시오.', t: pickTab('grid')(c) || ['#overview tr[data-a=sel]'] } : { text: '접근 중입니다. 이번에는 [공전]을 눌러 주십시오. 옆 거리 칸에 맞춰 물체 둘레를 돕니다. [거리 유지]는 그 거리에서 멈춰 섭니다. 둘 다 전투에서 자주 씁니다.', t: ['#overview [data-a=orbit]', '#overview [data-a=keep]'] }) },
-      { id: 'stop', check: (s, sp) => !!sp && sp.cmd.type === 'stop', info: (c) => needSpace(c) || { text: `공전 중입니다. 현재 속도 ${fmt(c.speed)}m/s. [정지]를 눌러 주십시오. 엔진을 끄고 서서히 멈춥니다.`, t: ['#hud [data-a=stop]'], hint: '[정지]는 아래 모듈 줄 오른쪽 끝에 있습니다. 조작판이 접혀 있으면 [조작판]을 눌러 주십시오.' } },
-      { id: 'view', manual: true, info: (c) => ({ title: '화면 이동 요령', text: c.mob ? '화면 이동 요령입니다. 우주 화면을 한 손가락으로 끌면 시점이 움직이고, 두 손가락으로 벌리면 확대됩니다. [가운데]를 누르시면 함선으로 돌아옵니다. 빈 곳을 꾹 누르시거나 [이동] 후 톡 누르시면 그 지점으로 항행합니다.' : '화면 이동 요령입니다. 마우스 휠로 확대·축소하고, 빈 곳을 두 번 누르시면 그 지점으로 항행합니다. 물체는 화면에서 바로 눌러 선택하실 수 있습니다.', hl: c.mob ? '#mobtools' : '#cv', next: '확인' }) },
-      { id: 'sheet', manual: true, info: (c) => ({ title: c.mob ? '아래 칸 다루기' : '오른쪽 목록 다루기', text: c.mob ? '아래 칸 사용법입니다. 손잡이를 끌어 올리면 목록이 펼쳐지고, 끌어 내리면 접혀서 우주가 넓게 보입니다. 끝까지 올리면 큰 목록이 됩니다. 손잡이를 톡 누르셔도 접고 펼 수 있습니다.' : '오른쪽 목록 사용법입니다. [근처]는 가까운 물체(km 단위), [이동 (워프)]는 성계 안의 먼 지점(AU 단위)입니다. 가까운 곳은 접근·공전으로, 먼 곳은 워프로 이동합니다.', hl: '#overview', next: '확인' }) },
+        info: (c) => needSpace(c) || (!c.sel ? { text: '먼저 근처 목록(레이더 버튼)에서 물체를 선택해 주십시오.', t: pickTab('grid')(c) || ['#nearby tr[data-a=sel]'] } : { text: '접근 중입니다. 이번에는 [공전]을 눌러 주십시오. 옆 거리 칸에 맞춰 물체 둘레를 돕니다. [거리 유지]는 그 거리에서 멈춰 섭니다. 둘 다 전투에서 자주 씁니다.', t: ['#overview [data-a=orbit]', '#overview [data-a=keep]'] }) },
+      { id: 'stop', check: (s, sp) => !!sp && sp.cmd.type === 'stop', info: (c) => needSpace(c) || { text: `공전 중입니다. 현재 속도 ${fmt(c.speed)}m/s. [정지]를 눌러 주십시오. 엔진을 끄고 서서히 멈춥니다.`, t: ['#hud [data-a=stop]'], hint: '[정지]는 아래 모듈 줄 오른쪽 끝에 있습니다.' } },
+      { id: 'view', manual: true, info: (c) => ({ title: '화면 이동 요령', text: c.mob ? '화면 이동 요령입니다. 우주 화면의 빈 곳을 톡 누르면 그 지점으로 항행하고, 물체를 누르면 선택됩니다. 내 함선을 누르면 시점이 함선 가운데로 돌아옵니다. 한 손가락으로 끌면 시점이 돌고, 두 손가락으로 끌면 화면이 움직이며, 벌리면 확대됩니다.' : '화면 이동 요령입니다. 우주 화면의 빈 곳을 누르면 그 지점으로 항행하고, 물체를 누르면 선택됩니다. 내 함선을 누르거나 C 키를 누르면 시점이 함선 가운데로 돌아옵니다. 왼쪽 끌기는 회전, 오른쪽 끌기는 화면 이동, 휠은 확대·축소입니다.', hl: '#cv', next: '확인' }) },
+      { id: 'sheet', manual: true, info: (c) => ({ title: c.mob ? '아래 칸 다루기' : '오른쪽 목록 다루기', text: c.mob ? '아래 칸 사용법입니다. 손잡이를 끌어 올리면 선택한 물체의 명령과 [이동 (워프)] 목록이 펼쳐지고, 끌어 내리면 접혀서 우주가 넓게 보입니다. 모듈 줄은 늘 아래에 떠 있습니다. 근처 물체 목록은 레이더 버튼으로 엽니다.' : '오른쪽 칸 사용법입니다. [이동 (워프)]는 성계 안의 먼 지점(AU 단위), 선택한 물체의 명령은 그 아래에 나옵니다. 가까운 물체(km 단위) 목록은 레이더 버튼으로 엽니다. 가까운 곳은 접근·공전으로, 먼 곳은 워프로 이동합니다.', hl: '#overview', next: '확인' }) },
       done(() => '기본 조작 과정을 마쳤습니다. 요약: 선택 → [접근]·[공전]·[거리 유지] → [정지]. 먼 곳은 [이동 (워프)] 탭에서 워프하십시오.'),
     ] },
     { id: 'mining', name: '채굴', icon: '⛏', desc: '직접 조준 · 채굴 빔 조작, 광석 종류와 값, 화물 관리, 정제.', when: '설정에서 시작', steps: [
@@ -49,9 +49,9 @@
       { id: 'belt', check: (s, sp) => !!(sp && sp.cel && sp.cel.startsWith('bl:') && !sp.warp),
         info: (c) => needSpace(c) || { text: `소행성대로 이동하겠습니다. ${c.LST} [이동 (워프)] 탭에서 "소행성대" 줄의 [워프]를 눌러 주십시오.`, t: pickTab('sys')(c) || ['[data-a=warp][data-kind=belt]'] } },
       { id: 'roid', check: (s, sp, ui) => !!(sp && ui.sel && G.byId(sp, ui.sel) && G.byId(sp, ui.sel).kind === 'roid'),
-        info: (c) => needSpace(c) || { text: '소행성대 도착입니다. [근처] 목록에서 소행성 하나를 눌러 주십시오. 이름 옆 숫자는 남은 광석량입니다.', t: pickTab('grid')(c) || ['#overview tr[data-kind=roid]'] } },
+        info: (c) => needSpace(c) || { text: '소행성대 도착입니다. 레이더 버튼의 근처 목록에서 소행성 하나를 눌러 주십시오. 이름 옆 숫자는 남은 광석량입니다.', t: pickTab('grid')(c) || ['#nearby tr[data-kind=roid]'] } },
       { id: 'lock', check: (s, sp) => !!sp && sp.ents.some(e => e.kind === 'roid' && (sp.targets.includes(e.id) || sp.locking[e.id] != null)),
-        info: (c) => needSpace(c) || { text: '이번에는 직접 조작하겠습니다. [조준]을 눌러 주십시오. 조준이 끝나면 화면 위 표적 칸에 표시됩니다.', t: c.selKind === 'roid' ? ['#overview [data-a=lock]'] : (pickTab('grid')(c) || ['#overview tr[data-kind=roid]']), hint: '조준 거리 밖이면 [접근]을 먼저 눌러 주십시오.' } },
+        info: (c) => needSpace(c) || { text: '이번에는 직접 조작하겠습니다. [조준]을 눌러 주십시오. 조준이 끝나면 화면 위 표적 칸에 표시됩니다.', t: c.selKind === 'roid' ? ['#overview [data-a=lock]'] : (pickTab('grid')(c) || ['#nearby tr[data-kind=roid]']), hint: '조준 거리 밖이면 [접근]을 먼저 눌러 주십시오.' } },
       { id: 'beam', check: (s, sp) => mineOn(sp),
         info: (c) => needSpace(c) || { text: `조준 완료입니다. 아래 모듈 줄의 [${c.minerName || '채굴 빔'}]을 눌러 주십시오. 채굴 빔 사거리는 약 ${km(c.minerRange || 10000)}입니다.`, t: c.minerIdx != null ? [`#hud [data-a=mod][data-i="${c.minerIdx}"]`] : [], hint: '"사거리 밖" 보고가 뜨면 [접근]으로 소행성에 다가가 주십시오. 조작판이 접혀 있으면 [조작판]을 눌러 주십시오.' } },
       { id: 'ore', manual: true, info: (c) => ({ title: '광석 보고', text: `채굴 빔 가동 중입니다. ${c.oreName ? `"${c.oreName}" 개당 ${c.oreVol}㎥, 이 지역 기지 시세 약 ${cr(c.orePrice)}입니다. ` : ''}화물칸 ${fmt(c.cargoUsed)}/${fmt(c.cargoCap)}㎥. 보안이 낮은 지역일수록 값비싼 광석이 나오지만 해적도 많습니다.`, hl: '#targets', next: '확인' }) },
@@ -82,12 +82,12 @@
       { id: 'find', check: (s, sp) => hostiles(sp).length > 0,
         info: (c) => needSpace(c) || (c.hasAnom ? { text: `현재 위치에 적이 없습니다. ${c.LST} [이동 (워프)] 탭에서 "해적 은신처"로 워프해 주십시오. 고보안의 은신처에는 약한 해적만 나옵니다.`, t: pickTab('sys')(c) || ['[data-a=warp][data-kind=anom]'] } : { text: '이 성계에는 해적 출몰 지역이 없습니다. 이웃 성계의 해적 은신처나 전투 임무에서 적을 만나시면 이어서 보고드리겠습니다.', hint: '지금 끝내시려면 [과정 그만두기]를 누르십시오. 설정 → 교육 과정에서 다시 하실 수 있습니다.' }) },
       { id: 'select', check: (s, sp, ui) => !!(sp && ui.sel && G.byId(sp, ui.sel) && G.byId(sp, ui.sel).kind === 'npc'),
-        info: (c) => needSpace(c) || { text: `적성 함선 ${c.hostiles}척 포착입니다. [근처] 목록에서 붉은 이름의 적 함선을 눌러 주십시오. 현상금과 체력이 보입니다.`, t: pickTab('grid')(c) || ['#overview tr[data-kind=npc]'] } },
+        info: (c) => needSpace(c) || { text: `적성 함선 ${c.hostiles}척 포착입니다. 레이더 버튼의 근처 목록에서 붉은 이름의 적 함선을 눌러 주십시오. 현상금과 체력이 보입니다.`, t: pickTab('grid')(c) || ['#nearby tr[data-kind=npc]'] } },
       { id: 'lock', check: (s, sp) => !!sp && sp.ents.some(e => e.kind === 'npc' && (sp.targets.includes(e.id) || sp.locking[e.id] != null)),
-        info: (c) => needSpace(c) || { text: '[조준]을 눌러 표적으로 지정해 주십시오. 조준이 끝나야 무기를 쏠 수 있습니다. 작은 배일수록 조준에 시간이 더 걸립니다.', t: c.selKind === 'npc' ? ['#overview [data-a=lock]'] : (pickTab('grid')(c) || ['#overview tr[data-kind=npc]']), hint: '조준 거리 밖이라는 보고가 뜨면 [접근]으로 조금 다가가 주십시오.' } },
+        info: (c) => needSpace(c) || { text: '[조준]을 눌러 표적으로 지정해 주십시오. 조준이 끝나야 무기를 쏠 수 있습니다. 작은 배일수록 조준에 시간이 더 걸립니다.', t: c.selKind === 'npc' ? ['#overview [data-a=lock]'] : (pickTab('grid')(c) || ['#nearby tr[data-kind=npc]']), hint: '조준 거리 밖이라는 보고가 뜨면 [접근]으로 조금 다가가 주십시오.' } },
       { id: 'range', manual: true, info: (c) => ({ title: '무기 사거리', text: `사거리 보고입니다. 주력 무기 ${c.weapon ? `"${c.weapon.name}" 유효 사거리 약 ${km(c.weapon.range)}` : '없음'}. 화면의 주황 점선 원 안에 적이 들어와야 잘 맞습니다.${c.enemyDist != null ? ` 현재 적과의 거리 ${km(c.enemyDist)}.` : ''} [거리 유지]를 쓰시면 그 거리를 지키며 싸웁니다.`, hl: '#overview .ovsel', next: '확인' }) },
       { id: 'fire', check: (s, sp) => !!sp && (sp.mods.some(m => m.on && ['turret', 'missile'].includes(G.modules[m.id].act.kind)) || !!(sp.intent && sp.intent.type === 'attack')),
-        info: (c) => needSpace(c) || { text: '사격 명령을 내려 주십시오. [교전 개시]를 누르시면 접근·조준·사격이 자동으로 진행됩니다. 직접 하시려면 아래 모듈 줄의 무기를 누르셔도 됩니다.', t: c.selKind === 'npc' ? ['#overview [data-a=intent][data-t=attack]', '#hud [data-a=mod]'] : (pickTab('grid')(c) || ['#overview tr[data-kind=npc]']) } },
+        info: (c) => needSpace(c) || { text: '사격 명령을 내려 주십시오. [교전 개시]를 누르시면 접근·조준·사격이 자동으로 진행됩니다. 직접 하시려면 아래 모듈 줄의 무기를 누르셔도 됩니다.', t: c.selKind === 'npc' ? ['#overview [data-a=intent][data-t=attack]', '#hud [data-a=mod]'] : (pickTab('grid')(c) || ['#nearby tr[data-kind=npc]']) } },
       { id: 'defense', manual: true, info: (c) => ({ title: '방어 확인', text: `방어 보고입니다. 보호막 ${c.hp.s}% · 장갑 ${c.hp.a}% · 선체 ${c.hp.h}%. 피해는 보호막 → 장갑 → 선체 순으로 들어옵니다. 장갑 수리기가 있으면 모듈 줄에서 켜 두십시오. 선체가 깎이기 시작하면 즉시 후퇴하셔야 합니다.`, hl: '#hud .hp', next: '확인' }) },
       { id: 'retreat', manual: true, info: () => ({ title: '후퇴 요령', text: '후퇴 요령입니다. [기지로 귀환]을 누르면 정렬 후 워프합니다. 정렬하는 몇 초 동안은 공격을 받으니 일찍 결정하십시오. "워프 교란" 표시가 뜨면 워프가 막히므로, 교란하는 적부터 격파하십시오.', hl: '[data-a=goHome]', next: '확인' }) },
       { id: 'fight', enter: (s, st, ui) => { st.b = (s.stats && s.stats.kills) || 0; st.h = null; }, check: (s, sp, ui, st) => { if (s.loc.docked || !sp) return true; const n = hostiles(sp).length; if (st.h == null) st.h = n; return n === 0 || n < st.h || ((s.stats && s.stats.kills) || 0) > (st.b || 0); }, // 한 척 격파(또는 도주)면 끝

@@ -154,7 +154,7 @@
     const S = Math.max(24, R * 2);
     if (R >= 14 && G.Ship3D && G.Ship3D.drawStation && G.Ship3D.drawStation(c, x, y, {
       size: S, door: door || 0, t: t || 0, faction: Art.stOwner || 'aurel', scale: Art.stSize || 2,
-      style: Art.stStyle || 'frontier',
+      style: Art.stStyle || 'frontier', slice: Art.slice || null, pxScale: Art.pxScale || 1, noAfter: !!Art.noAfter,
       camPitch: Art.camPitch, camYaw: Art.camYaw, lightAng: Art.lightAng || -0.7,
     })) return;
     const im = IMG.station; if (!im) return old.station(c, x, y, R, door, t);
@@ -166,7 +166,7 @@
   Art.drawGate = (c, x, y, R, t) => {
     const S = Math.max(24, R * 2);
     if (R >= 14 && G.Ship3D && G.Ship3D.drawGate && G.Ship3D.drawGate(c, x, y, {
-      size: S, t: t || 0, style: Art.stStyle || 'frontier', flux: Art.gateFlux || 0,
+      size: S, t: t || 0, style: Art.stStyle || 'frontier', flux: Art.gateFlux || 0, slice: Art.slice || null, pxScale: Art.pxScale || 1, noAfter: !!Art.noAfter,
       camPitch: Art.camPitch, camYaw: Art.camYaw, lightAng: Art.lightAng || -0.7,
     })) return;
     const im = IMG.gate; if (!im) return old.gate(c, x, y, R, t);
